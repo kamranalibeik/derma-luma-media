@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F7F3F0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Praxisbetrieb">
+<title>Derma Luma Praxisbetrieb</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../foto-assistent/icon-180.png">
+<link rel="icon" href="../foto-assistent/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F7F3F0; --surface:#FFFFFF; --surface2:#F1EAE6; --line:#E4DAD5;
+  --text:#2A2324; --muted:#857874; --rose:#B08275; --rose-dark:#8E6457; --mauve:#4A3540;
+  --ok:#4E8A5E; --okbg:#E7F2EA; --warn:#B9772B; --warnbg:#FBF0E2; --bad:#B4483F; --badbg:#F8E6E4;
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:17px;line-height:1.45;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;font-weight:500;margin:0}
+h1{font-size:24px} h2{font-size:20px} h3{font-size:17px;font-family:Inter,sans-serif;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--rose-dark)}
+.app{max-width:760px;margin:0 auto;padding:calc(var(--safe-t) + 10px) 16px calc(var(--safe-b) + 90px)}
+.top{display:flex;align-items:center;gap:12px;margin:6px 0 16px}
+.brand{font-family:"Playfair Display",Georgia,serif;letter-spacing:3px;font-size:12px;color:var(--rose)}
+.top .grow{flex:1;min-width:0}
+.sub{color:var(--muted);font-size:14px}
+.back{width:38px;height:38px;border-radius:19px;border:1px solid var(--line);background:var(--surface);font-size:20px;cursor:pointer;flex:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:14px;border:0;font-weight:600;cursor:pointer;padding:0 16px;background:var(--mauve);color:#fff}
+.btn.sec{background:var(--surface2);color:var(--text)}
+.btn.rose{background:var(--rose);color:#fff}
+.btn.small{min-height:38px;width:auto;font-size:15px;font-weight:500;border-radius:11px}
+.btn:disabled{opacity:.45;cursor:default}
+.pill{display:inline-block;font-size:13px;padding:3px 10px;border-radius:20px;background:var(--surface2);color:var(--muted)}
+.pill.ok{background:var(--okbg);color:var(--ok)} .pill.warn{background:var(--warnbg);color:var(--warn)} .pill.bad{background:var(--badbg);color:var(--bad)}
+.note{background:var(--warnbg);color:#6b4614;border-radius:12px;padding:10px 12px;font-size:15px;margin-bottom:12px}
+.err{background:var(--badbg);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:15px;margin:10px 0}
+.block{font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--rose-dark);margin:18px 4px 8px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.item.done{border-color:#bcd8c3;background:#FAFDFB}
+.item.nd{border-color:#e9c3bf;background:#FFFBFA}
+.item .t{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.box{width:30px;height:30px;border-radius:9px;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:18px;color:#fff;background:#fff}
+.item.done .box{background:var(--ok);border-color:var(--ok)}
+.item.nd .box{background:var(--bad);border-color:var(--bad)}
+.item .hint{color:var(--muted);font-size:14px;margin-top:2px}
+.item .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.link{background:none;border:0;padding:0;color:var(--rose-dark);text-decoration:underline;cursor:pointer;font-size:14px}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=time],select,textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:#fff;font-size:16px}
+textarea{min-height:80px;resize:vertical}
+label.f{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(var(--safe-b) + 6px);backdrop-filter:blur(8px)}
+.tabs button{flex:1;max-width:180px;background:none;border:0;padding:6px;font-size:12px;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button .i{font-size:22px;line-height:1}
+.tabs button.on{color:var(--mauve);font-weight:600}
+.sheet-bg{position:fixed;inset:0;background:rgba(30,20,22,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(var(--safe-b) + 18px);max-height:92vh;overflow:auto}
+@media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:20px}}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
+.people button{border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px 6px;cursor:pointer}
+.people button.on{border-color:var(--mauve);background:var(--surface2)}
+.people b{display:block;font-size:20px}
+.dots{display:flex;justify-content:center;gap:12px;margin:14px 0}
+.dots span{width:14px;height:14px;border-radius:7px;border:2px solid var(--mauve)}
+.dots span.f{background:var(--mauve)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:0 auto}
+.pad button{height:58px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:22px;cursor:pointer}
+.md h1,.md h2,.md h3{margin:14px 0 6px}
+.md p{margin:8px 0} .md ul{margin:6px 0;padding-left:22px} .md li{margin:4px 0}
+.list button.rowbtn{display:flex;width:100%;text-align:left;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;cursor:pointer}
+.progress{height:6px;border-radius:3px;background:var(--surface2);overflow:hidden;margin:8px 0 0}
+.progress i{display:block;height:100%;background:var(--ok)}
+.bottombar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(var(--safe-b) + 10px);background:rgba(247,243,240,.97);border-top:1px solid var(--line);z-index:10}
+.bottombar .in{max-width:760px;margin:0 auto}
+.muted{color:var(--muted)} .small{font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px} td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.spin{text-align:center;color:var(--muted);padding:40px 0}
+</style>
+</head>
+<body>
+<div class="app" id="app"><div class="spin">Lädt …</div></div>
+<nav class="tabs" id="tabs" hidden></nav>
+<div id="sheet"></div>
+<script>
+"use strict";
+// ======================= Grundlagen =======================
+const API = localStorage.getItem("praxis.api") || "https://dashboard.derma-luma.com/api/public/praxis";
+const LS = {
+  get dev(){ return localStorage.getItem("praxis.device") }, set dev(v){ v ? localStorage.setItem("praxis.device", v) : localStorage.removeItem("praxis.device") },
+  get admin(){ try { return JSON.parse(localStorage.getItem("praxis.admin") || "null") } catch { return null } },
+  set admin(v){ v ? localStorage.setItem("praxis.admin", JSON.stringify(v)) : localStorage.removeItem("praxis.admin") },
+};
+const $app = document.getElementById("app"), $tabs = document.getElementById("tabs"), $sheet = document.getElementById("sheet");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmtTime = iso => new Date(iso).toLocaleTimeString("de-DE", { timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit" });
+const fmtDate = d => new Date(d.length === 10 ? d + "T12:00:00Z" : d).toLocaleDateString("de-DE", { timeZone:"Europe/Berlin", weekday:"long", day:"numeric", month:"long" });
+const fmtDT = iso => new Date(iso).toLocaleString("de-DE", { timeZone:"Europe/Berlin", day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit" });
+const KIND = { open:"Öffnen", close:"Schließen" }, VAR = { full:"Voll", normal:"Normal" };
+const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+
+async function api(action, payload = {}, { admin = false } = {}) {
+  const headers = { "content-type":"application/json" };
+  if (LS.dev) headers["x-praxis-device"] = LS.dev;
+  if (admin) {
+    const a = LS.admin;
+    if (!a) throw new Error("Bitte als Admin anmelden.");
+    if (a.exp && Date.now() > a.exp - 60_000 && a.refresh_token) {
+      try { const r = await raw("admin_refresh", { refresh_token: a.refresh_token }, {}); LS.admin = { ...r, exp: Date.now() + (r.expires_in || 3600) * 1000 }; }
+      catch { LS.admin = null; throw new Error("Anmeldung abgelaufen, bitte neu anmelden."); }
+    }
+    headers.authorization = "Bearer " + LS.admin.access_token;
+  }
+  return raw(action, payload, headers);
+}
+async function raw(action, payload, headers) {
+  let r;
+  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }) }); }
+  catch { throw new Error("Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || `Fehler ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+
+// Minimal-Markdown (nur Überschriften, Listen, fett/kursiv, Absätze) – Eingabe wird vorher escaped.
+function md(src) {
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+  let out = "", list = false;
+  for (const line of String(src || "").split("\n")) {
+    const l = line.trimEnd();
+    if (/^\s*[-*] /.test(l)) { if (!list) { out += "<ul>"; list = true; } out += "<li>" + inline(l.replace(/^\s*[-*] /, "")) + "</li>"; continue; }
+    if (list) { out += "</ul>"; list = false; }
+    if (/^### /.test(l)) out += "<h3>" + inline(l.slice(4)) + "</h3>";
+    else if (/^## /.test(l)) out += "<h2>" + inline(l.slice(3)) + "</h2>";
+    else if (/^# /.test(l)) out += "<h2>" + inline(l.slice(2)) + "</h2>";
+    else if (l.trim()) out += "<p>" + inline(l) + "</p>";
+  }
+  return out + (list ? "</ul>" : "");
+}
+
+function sheet(html) { $sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">${html}</div></div>`; $sheet.querySelector(".sheet-bg").addEventListener("click", e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); }); }
+function closeSheet() { $sheet.innerHTML = ""; }
+function on(sel, ev, fn, root = document) { root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
+
+// ======================= Navigation =======================
+const state = { tab: "heute", today: null, kb: null };
+function setTabs() {
+  if (!LS.dev) { $tabs.hidden = true; return; }
+  $tabs.hidden = false;
+  const t = [["heute","☑︎","Heute"],["wissen","❖","Wissen"],["admin","⚙︎","Verwaltung"]];
+  $tabs.innerHTML = t.map(([k,i,l]) => `<button data-t="${k}" class="${state.tab===k?"on":""}"><span class="i">${i}</span>${l}</button>`).join("");
+  on("[data-t]", "click", e => go(e.currentTarget.dataset.t), $tabs);
+}
+function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
+function render() {
+  setTabs();
+  if (!LS.dev && state.tab !== "admin") return renderSetup();
+  if (state.tab === "heute") return renderToday();
+  if (state.tab === "wissen") return renderKb();
+  if (state.tab === "admin") return renderAdmin();
+}
+function header(title, sub, back) {
+  return `<div class="top">${back ? `<button class="back" id="back">‹</button>` : ""}<div class="grow"><div class="brand">DERMA LUMA</div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div>`;
+}
+
+// ======================= Ersteinrichtung =======================
+function renderSetup() {
+  $app.innerHTML = header("Praxisbetrieb", "Gerät noch nicht eingerichtet") + `
+    <div class="card"><p style="margin-top:0">Dieses Gerät ist noch keinem Standort zugeordnet. Die Einrichtung macht einmalig Kamran (Admin-Anmeldung).</p>
+    <button class="btn" id="go-admin">Als Admin anmelden und einrichten</button></div>`;
+  document.getElementById("go-admin").onclick = () => go("admin");
+}
+
+// ======================= Heute =======================
+async function renderToday() {
+  $app.innerHTML = header("Heute", "") + `<div class="spin">Lädt …</div>`;
+  try { state.today = await api("today"); }
+  catch (e) {
+    if (e.status === 401) { LS.dev = null; return render(); }
+    $app.innerHTML = header("Heute", "") + `<div class="err">${esc(e.message)}</div><button class="btn sec" id="retry">Erneut laden</button>`;
+    document.getElementById("retry").onclick = renderToday; return;
+  }
+  const T = state.today;
+  const occ = T.occupancy.find(o => o.weekday === new Date(T.date + "T12:00:00Z").getUTCDay());
+  let html = header("Heute", `${T.site.name} · ${fmtDate(T.date)}`);
+  if (occ) html += `<div class="note">Heute ist kein eigener Arbeitstag: ${esc(occ.reason)}.</div>`;
+  else if (!T.suggested.isWorkday) html += `<div class="note">Heute ist laut Plan kein Arbeitstag an diesem Standort.</div>`;
+  if (!T.staff.length) html += `<div class="note">Für diesen Standort ist noch niemand mit PIN angelegt – Unterschreiben geht erst danach (Verwaltung → Personen).</div>`;
+  for (const kind of ["open","close"]) {
+    const v = T.suggested[kind];
+    const runs = T.runs.filter(r => r.kind === kind);
+    const last = runs[runs.length - 1];
+    const status = last
+      ? `<span class="pill ${last.not_done_count ? "warn" : "ok"}">✓ ${esc(last.signed_by_name)} · ${fmtTime(last.signed_at)} Uhr${last.not_done_count ? ` · ${last.not_done_count} offen` : ""}</span>`
+      : `<span class="pill">noch offen</span>`;
+    html += `<div class="card"><div class="row between"><h2>${KIND[kind]}</h2>${status}</div>
+      <div class="sub" style="margin:4px 0 12px">Heute gilt: <b>${v === "full" ? (kind === "open" ? "Vollaufbau (nach Fischer-Tag)" : "Vollabbau (vor Fischer-Tag)") : "Normalbetrieb"}</b></div>
+      <button class="btn ${last ? "sec" : ""}" data-start="${kind}">${last ? "Erneut durchgehen (Korrektur)" : "Checkliste starten"}</button></div>`;
+  }
+  if (T.runs.length) {
+    html += `<div class="block">Protokoll heute</div><div class="list">` + T.runs.map(r => `<button class="rowbtn" data-run="${esc(r.id)}"><span style="flex:1"><b>${esc(r.template_name)}</b><br><span class="sub">${esc(r.signed_by_name)} · ${fmtTime(r.signed_at)} Uhr${r.corrects_run_id ? " · Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">vollständig</span>`}</button>`).join("") + `</div>`;
+  }
+  html += `<p class="sub small" style="text-align:center;margin-top:20px">Gerät: ${esc(T.device.label)}</p>`;
+  $app.innerHTML = html;
+  on("[data-start]", "click", e => startChecklist(e.currentTarget.dataset.start));
+  on("[data-run]", "click", e => showRun(e.currentTarget.dataset.run, false));
+}
+
+// ======================= Checkliste =======================
+function draftKey(tplId) { return `praxis.draft.${state.today.date}.${tplId}`; }
+function startChecklist(kind, variant) {
+  const T = state.today;
+  variant = variant || T.suggested[kind];
+  const tpl = T.templates.find(t => t.kind === kind && t.variant === variant);
+  if (!tpl) { alertSheet("Für diesen Standort gibt es noch keine Vorlage „" + KIND[kind] + " – " + VAR[variant] + "“."); return; }
+  const prior = T.runs.filter(r => r.kind === kind).pop();
+  const draft = JSON.parse(localStorage.getItem(draftKey(tpl.id)) || "{}");
+  const ctx = { kind, variant, tpl, answers: draft.answers || {}, override: draft.override || "", correctsRun: prior ? prior.id : null };
+  renderChecklist(ctx);
+}
+function saveDraft(ctx) { localStorage.setItem(draftKey(ctx.tpl.id), JSON.stringify({ answers: ctx.answers, override: ctx.override })); }
+function renderChecklist(ctx) {
+  const T = state.today, { tpl } = ctx;
+  const suggested = T.suggested[ctx.kind];
+  const done = tpl.items.filter(i => ctx.answers[i.id]?.status).length;
+  let html = header(KIND[ctx.kind], tpl.name, true);
+  html += `<div class="card"><div class="row between"><span class="sub">Variante</span>
+    <span style="display:flex;gap:6px"><button class="btn small ${ctx.variant === "normal" ? "" : "sec"}" data-var="normal">Normal</button>
+    <button class="btn small ${ctx.variant === "full" ? "" : "sec"}" data-var="full">Voll</button></span></div>`;
+  if (ctx.variant !== suggested) html += `<label class="f">Warum gilt heute nicht die vorgeschlagene Variante (${VAR[suggested]})?</label><input type="text" id="override" value="${esc(ctx.override)}" placeholder="z. B. Fischers kommen diese Woche nicht">`;
+  if (ctx.correctsRun) html += `<p class="sub small" style="margin:10px 0 0">Heute schon unterschrieben – das wird als Korrektur gespeichert, das erste Protokoll bleibt erhalten.</p>`;
+  html += `<div class="progress"><i style="width:${Math.round(done / tpl.items.length * 100)}%"></i></div><div class="sub small" style="margin-top:4px">${done} von ${tpl.items.length} Punkten</div></div>`;
+  let block = null;
+  for (const it of tpl.items) {
+    if (it.block !== block) { block = it.block; if (block) html += `<div class="block">${esc(block)}</div>`; }
+    const a = ctx.answers[it.id] || {};
+    const cls = a.status === "done" ? "done" : a.status === "not_done" ? "nd" : "";
+    html += `<div class="item ${cls}"><div class="t" data-tog="${it.id}"><div class="box">${a.status === "done" ? "✓" : a.status === "not_done" ? "✕" : ""}</div><div style="flex:1"><div>${esc(it.text)}</div>${it.hint ? `<div class="hint">${esc(it.hint)}</div>` : ""}</div></div>`;
+    if (it.item_type === "number") html += `<input type="number" inputmode="decimal" data-val="${it.id}" value="${a.value ?? ""}" placeholder="Wert${it.min_value != null ? ` (${it.min_value}–${it.max_value})` : ""}" style="margin-top:8px">`;
+    html += `<div class="acts">${a.status === "not_done" ? "" : `<button class="link" data-nd="${it.id}">Nicht erledigt?</button>`}${it.kb_slug ? `<button class="link" data-kb="${esc(it.kb_slug)}">So geht's</button>` : ""}</div>`;
+    if (a.status === "not_done") html += `<textarea data-com="${it.id}" placeholder="Warum nicht erledigt? (Pflicht)" style="margin-top:8px;min-height:60px">${esc(a.comment || "")}</textarea>`;
+    html += `</div>`;
+  }
+  html += `<div class="bottombar"><div class="in"><button class="btn rose" id="sign" ${done < tpl.items.length ? "disabled" : ""}>${done < tpl.items.length ? `Noch ${tpl.items.length - done} Punkte offen` : "Unterschreiben"}</button></div></div>`;
+  $app.innerHTML = html;
+  $tabs.hidden = true;
+  document.getElementById("back").onclick = () => { saveDraft(ctx); go("heute"); };
+  on("[data-var]", "click", e => { saveDraft(ctx); startChecklist(ctx.kind, e.currentTarget.dataset.var); });
+  const ov = document.getElementById("override"); if (ov) ov.oninput = () => { ctx.override = ov.value; saveDraft(ctx); };
+  on("[data-tog]", "click", e => { const id = e.currentTarget.dataset.tog; const a = ctx.answers[id] || {}; ctx.answers[id] = a.status === "done" ? {} : { ...a, status: "done", comment: "" }; saveDraft(ctx); const y = scrollY; renderChecklist(ctx); scrollTo(0, y); });
+  on("[data-nd]", "click", e => { const id = e.currentTarget.dataset.nd; ctx.answers[id] = { ...(ctx.answers[id] || {}), status: "not_done" }; saveDraft(ctx); const y = scrollY; renderChecklist(ctx); scrollTo(0, y); document.querySelector(`[data-com="${id}"]`)?.focus(); });
+  on("[data-com]", "input", e => { const id = e.currentTarget.dataset.com; ctx.answers[id].comment = e.currentTarget.value; saveDraft(ctx); });
+  on("[data-val]", "input", e => { const id = e.currentTarget.dataset.val; ctx.answers[id] = { ...(ctx.answers[id] || {}), value: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) }; saveDraft(ctx); });
+  on("[data-kb]", "click", e => showKbBySlug(e.currentTarget.dataset.kb));
+  document.getElementById("sign").onclick = () => signSheet(ctx);
+}
+
+function signSheet(ctx) {
+  const T = state.today;
+  const missing = ctx.tpl.items.filter(i => ctx.answers[i.id]?.status === "not_done" && i.comment_required_if_not_done && !(ctx.answers[i.id].comment || "").trim());
+  if (missing.length) return alertSheet("Bitte bei „" + missing[0].text + "“ begründen, warum es nicht erledigt ist.");
+  if (ctx.variant !== T.suggested[ctx.kind] && (ctx.override || "").trim().length < 5) return alertSheet("Bitte oben begründen, warum heute eine andere Variante gilt.");
+  const s = { staff: T.staff.length === 1 ? T.staff[0].id : null, pin: "" };
+  const draw = (err) => {
+    sheet(`<h2>Unterschreiben</h2><p class="sub" style="margin:4px 0 0">${esc(ctx.tpl.name)}</p>
+      <div class="people">${T.staff.map(p => `<button data-p="${p.id}" class="${s.staff === p.id ? "on" : ""}"><b>${esc(p.initials)}</b>${esc(p.name)}</button>`).join("")}</div>
+      ${s.staff ? `<div class="sub" style="text-align:center">Persönliche PIN eingeben</div><div class="dots">${[0,1,2,3,4,5].map(i => `<span class="${i < s.pin.length ? "f" : ""}" ${i >= 4 && s.pin.length < 4 && i >= Math.max(4, s.pin.length) ? 'style="opacity:.3"' : ""}></span>`).join("")}</div>
+      <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}<button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok" style="background:var(--mauve);color:#fff">OK</button></div>` : `<p class="sub" style="text-align:center">Wer unterschreibt?</p>`}
+      ${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <button class="btn sec" id="cancel" style="margin-top:12px">Abbrechen</button>`);
+    on("[data-p]", "click", e => { s.staff = e.currentTarget.dataset.p; s.pin = ""; draw(); }, $sheet);
+    on("[data-k]", "click", e => { const k = e.currentTarget.dataset.k; if (k === "del") s.pin = s.pin.slice(0, -1); else if (k === "ok") return submit(); else if (s.pin.length < 6) s.pin += k; draw(); }, $sheet);
+    document.getElementById("cancel").onclick = closeSheet;
+  };
+  const submit = async () => {
+    if (s.pin.length < 4) return draw("PIN hat 4 bis 6 Ziffern.");
+    $sheet.querySelector(".sheet").innerHTML = `<div class="spin">Wird gespeichert …</div>`;
+    try {
+      const res = await api("sign_run", { run: {
+        template_id: ctx.tpl.id, staff_id: s.staff, pin: s.pin, override_reason: ctx.override || null, corrects_run_id: ctx.correctsRun,
+        items: ctx.tpl.items.map(i => ({ item_id: i.id, status: ctx.answers[i.id].status, value: ctx.answers[i.id].value ?? null, comment: ctx.answers[i.id].comment || null })),
+      }});
+      localStorage.removeItem(draftKey(ctx.tpl.id));
+      sheet(`<div style="text-align:center;font-size:44px">✓</div><h2 style="text-align:center">Unterschrieben</h2><p class="sub" style="text-align:center">${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}</p><button class="btn" id="fin">Fertig</button>`);
+      document.getElementById("fin").onclick = () => { closeSheet(); go("heute"); };
+    } catch (e) { s.pin = ""; draw(e.message); }
+  };
+  draw();
+}
+function alertSheet(msg) { sheet(`<p>${esc(msg)}</p><button class="btn" id="okx">OK</button>`); document.getElementById("okx").onclick = closeSheet; }
+
+async function showRun(id, admin) {
+  sheet(`<div class="spin">Lädt …</div>`);
+  try {
+    const { run, items } = await api(admin ? "admin_run_detail" : "run_detail", { run_id: id }, { admin });
+    sheet(`<h2>${esc(run.template_name)}</h2><p class="sub">${fmtDate(run.business_date)} · unterschrieben von ${esc(run.signed_by_name)} um ${fmtTime(run.signed_at)} Uhr · Vorlage v${run.template_version}${run.corrects_run_id ? " · Korrektur" : ""}</p>
+      ${run.override_reason ? `<div class="note">Variante abweichend (${VAR[run.variant]} statt ${VAR[run.suggested_variant]}): ${esc(run.override_reason)}</div>` : ""}
+      <table>${items.map(i => `<tr><td style="width:24px">${i.status === "done" ? "✓" : "✕"}</td><td>${esc(i.text)}${i.value != null ? ` <b>${esc(i.value)}</b>` : ""}${i.comment ? `<div class="sub small" style="color:var(--bad)">${esc(i.comment)}</div>` : ""}</td></tr>`).join("")}</table>
+      <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>`);
+    document.getElementById("cl").onclick = closeSheet;
+  } catch (e) { alertSheet(e.message); }
+}
+
+// ======================= Wissen =======================
+async function loadKb() { if (!state.kb) state.kb = await api("kb_list"); return state.kb; }
+async function renderKb(q = "") {
+  $app.innerHTML = header("Wissen", "Nachschlagen statt nachfragen") + `<div class="spin">Lädt …</div>`;
+  let kb; try { kb = await loadKb(); } catch (e) { $app.innerHTML = header("Wissen", "") + `<div class="err">${esc(e.message)}</div>`; return; }
+  const draw = () => {
+    const ql = q.trim().toLowerCase();
+    const list = kb.filter(a => !ql || (a.title + " " + a.body_md + " " + a.category).toLowerCase().includes(ql));
+    const cats = [...new Set(list.map(a => a.category))];
+    document.getElementById("kbl").innerHTML = cats.map(c => `<div class="block">${esc(c)}</div>` + list.filter(a => a.category === c).map(a => `<button class="rowbtn" data-a="${esc(a.slug)}"><span style="flex:1"><b>${esc(a.title)}</b></span><span class="muted">›</span></button>`).join("")).join("") || `<p class="sub">Nichts gefunden.</p>`;
+    on("[data-a]", "click", e => showKbBySlug(e.currentTarget.dataset.a));
+  };
+  $app.innerHTML = header("Wissen", "Nachschlagen statt nachfragen") + `<input type="text" id="q" placeholder="Suchen, z. B. SumUp, Schlüssel …" value="${esc(q)}"><div class="list" id="kbl" style="margin-top:8px"></div>`;
+  const qi = document.getElementById("q"); qi.oninput = () => { q = qi.value; draw(); };
+  draw();
+}
+async function showKbBySlug(slug) {
+  try {
+    const kb = await loadKb(); const a = kb.find(x => x.slug === slug);
+    if (!a) return alertSheet("Dazu gibt es noch keinen Artikel.");
+    sheet(`<div class="brand">${esc(a.category)}</div><h2>${esc(a.title)}</h2><div class="md">${md(a.body_md)}</div>${a.reviewed_at ? `<p class="sub small">Zuletzt geprüft: ${esc(a.reviewed_at)}</p>` : ""}<button class="btn sec" id="cl">Schließen</button>`);
+    document.getElementById("cl").onclick = closeSheet;
+  } catch (e) { alertSheet(e.message); }
+}
+
+// ======================= Verwaltung (Admin) =======================
+const adm = { data: null, view: "protokoll", site: "" };
+async function renderAdmin() {
+  if (!LS.admin) return renderAdminLogin();
+  $app.innerHTML = header("Verwaltung", "") + `<div class="spin">Lädt …</div>`;
+  try { adm.data = await api("admin_overview", {}, { admin: true }); }
+  catch (e) { if (e.status === 401 || e.status === 403 || /anmelden/i.test(e.message)) { LS.admin = null; return renderAdminLogin(e.message); } $app.innerHTML = header("Verwaltung", "") + `<div class="err">${esc(e.message)}</div>`; return; }
+  drawAdmin();
+}
+function renderAdminLogin(err) {
+  setTabs();
+  $app.innerHTML = header("Verwaltung", "Nur für Admins (BI-Zugang)", !!LS.dev) + `<div class="card">
+    <label class="f">E-Mail</label><input type="email" id="em" autocomplete="username">
+    <label class="f">Passwort</label><input type="password" id="pw" autocomplete="current-password">
+    ${err ? `<div class="err">${esc(err)}</div>` : ""}<button class="btn" id="li" style="margin-top:14px">Anmelden</button></div>`;
+  const b = document.getElementById("back"); if (b) b.onclick = () => go("heute");
+  document.getElementById("li").onclick = async () => {
+    try { const r = await raw("admin_login", { email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value }, {}); LS.admin = { ...r, exp: Date.now() + (r.expires_in || 3600) * 1000 }; renderAdmin(); }
+    catch (e) { renderAdminLogin(e.message); }
+  };
+}
+function drawAdmin() {
+  setTabs();
+  const D = adm.data, views = [["protokoll","Protokolle"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"]];
+  let html = header("Verwaltung", "Angemeldet als Admin") + `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:12px">${views.map(([k,l]) => `<button class="btn small ${adm.view === k ? "" : "sec"}" data-v="${k}">${l}</button>`).join("")}<button class="btn small sec" id="lo">Abmelden</button></div>`;
+  const siteName = id => D.sites.find(s => s.id === id)?.name || "–";
+  if (adm.view === "protokoll") {
+    html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
+    const runs = D.runs.filter(r => !adm.site || r.site_id === adm.site);
+    html += runs.map(r => `<button class="rowbtn" data-run="${r.id}"><span style="flex:1"><b>${esc(r.template_name)}</b><br><span class="sub">${siteName(r.site_id)} · ${fmtDT(r.signed_at)} · ${esc(r.signed_by_name)}${r.override_reason ? " · Variante abweichend" : ""}${r.corrects_run_id ? " · Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">ok</span>`}</button>`).join("") || `<p class="sub">Noch keine Protokolle.</p>`;
+    html += `</div>`;
+  }
+  if (adm.view === "personen") {
+    html += `<button class="btn" id="np">Person anlegen</button><div class="list" style="margin-top:10px">` + D.staff.map(p => {
+      const sites = D.staff_sites.filter(x => x.staff_id === p.id).map(x => siteName(x.site_id)).join(", ");
+      return `<button class="rowbtn" data-st="${p.id}"><span style="flex:1"><b>${esc(p.initials)} · ${esc(p.name)}</b><br><span class="sub">${esc(sites || "kein Standort")}${p.has_pin ? "" : " · keine PIN"}${p.active ? "" : " · deaktiviert"}</span></span>›</button>`;
+    }).join("") + `</div>`;
+  }
+  if (adm.view === "geraete") {
+    html += `<div class="card"><h3>${LS.dev ? "Dieses Gerät ist eingerichtet" : "Dieses Gerät einrichten"}</h3>
+      <label class="f">Standort</label><select id="ds">${D.sites.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
+      <label class="f">Bezeichnung</label><input type="text" id="dl" placeholder="z. B. Praxis-iPhone Karlsruhe">
+      <button class="btn" id="dc" style="margin-top:12px">${LS.dev ? "Neu einrichten (ersetzt die Zuordnung)" : "Einrichten"}</button></div>
+      <div class="list">` + D.devices.map(d => `<div class="card row between"><span><b>${esc(d.label)}</b><br><span class="sub">${siteName(d.site_id)} · zuletzt ${d.last_seen_at ? fmtDT(d.last_seen_at) : "nie"}</span></span><button class="btn small ${d.active ? "sec" : ""}" data-dev="${d.id}" data-act="${d.active ? 0 : 1}">${d.active ? "Sperren" : "Freigeben"}</button></div>`).join("") + `</div>`;
+  }
+  if (adm.view === "wissen") {
+    html += `<button class="btn" id="na">Artikel anlegen</button><div class="list" style="margin-top:10px">` + D.kb.map(a => `<button class="rowbtn" data-kbe="${a.id}"><span style="flex:1"><b>${esc(a.title)}</b><br><span class="sub">${esc(a.category)} · ${a.site_id ? siteName(a.site_id) : "alle Standorte"}${a.archived ? " · archiviert" : ""}</span></span>›</button>`).join("") + `</div>`;
+  }
+  if (adm.view === "standorte") {
+    html += D.sites.map(s => {
+      const h = D.hours.filter(x => x.site_id === s.id), o = D.occupancy.filter(x => x.site_id === s.id), a = D.areas.filter(x => x.site_id === s.id);
+      return `<div class="card"><h2>${esc(s.name)}</h2><p class="sub">Belegt durch andere: ${o.map(x => WD[x.weekday] + " (" + esc(x.reason) + ")").join(", ") || "–"}<br>Lagerorte: ${a.map(x => esc(x.name)).join(", ") || "–"}</p>
+        <table>${[1,2,3,4,5,6,0].map(d => { const x = h.find(y => y.weekday === d); return `<tr><td style="width:40px">${WD[d]}</td><td><label class="row"><input type="checkbox" data-hd="${s.id}:${d}" ${x ? "checked" : ""}> Arbeitstag</label></td><td><input type="time" data-ho="${s.id}:${d}" value="${x ? x.open_time.slice(0,5) : "09:00"}"></td><td><input type="time" data-hc="${s.id}:${d}" value="${x ? x.close_time.slice(0,5) : "18:00"}"></td></tr>`; }).join("")}</table>
+        <button class="btn small" data-hs="${s.id}" style="margin-top:10px">Arbeitstage speichern</button></div>`;
+    }).join("") + `<p class="sub small">Arbeitstage und Belegungstage bestimmen, welche Checklisten-Variante die App vorschlägt.</p>`;
+  }
+  $app.innerHTML = html;
+  on("[data-v]", "click", e => { adm.view = e.currentTarget.dataset.v; drawAdmin(); });
+  document.getElementById("lo").onclick = () => { LS.admin = null; go(LS.dev ? "heute" : "admin"); };
+  const fs = document.getElementById("fs"); if (fs) fs.onchange = () => { adm.site = fs.value; drawAdmin(); };
+  on("[data-run]", "click", e => showRun(e.currentTarget.dataset.run, true));
+  const np = document.getElementById("np"); if (np) np.onclick = () => staffSheet(null);
+  on("[data-st]", "click", e => staffSheet(D.staff.find(p => p.id === e.currentTarget.dataset.st)));
+  const dc = document.getElementById("dc"); if (dc) dc.onclick = async () => {
+    const label = document.getElementById("dl").value.trim(); if (!label) return alertSheet("Bitte eine Bezeichnung eingeben.");
+    try { const r = await api("admin_device_create", { device: { site_id: document.getElementById("ds").value, label } }, { admin: true }); LS.dev = r.token; state.kb = null; alertSheet("Eingerichtet. Dieses Gerät arbeitet jetzt für den gewählten Standort."); renderAdmin(); }
+    catch (e) { alertSheet(e.message); }
+  };
+  on("[data-dev]", "click", async e => { try { await api("admin_device_set_active", { device: { id: e.currentTarget.dataset.dev, active: e.currentTarget.dataset.act === "1" } }, { admin: true }); renderAdmin(); } catch (x) { alertSheet(x.message); } });
+  const na = document.getElementById("na"); if (na) na.onclick = () => kbSheet(null);
+  on("[data-kbe]", "click", e => kbSheet(D.kb.find(a => a.id === e.currentTarget.dataset.kbe)));
+  on("[data-hs]", "click", async e => {
+    const sid = e.currentTarget.dataset.hs, hours = [];
+    for (const d of [0,1,2,3,4,5,6]) if (document.querySelector(`[data-hd="${sid}:${d}"]`).checked) hours.push({ weekday: d, open_time: document.querySelector(`[data-ho="${sid}:${d}"]`).value, close_time: document.querySelector(`[data-hc="${sid}:${d}"]`).value });
+    try { await api("admin_site_hours_set", { site_id: sid, hours }, { admin: true }); alertSheet("Gespeichert."); renderAdmin(); } catch (x) { alertSheet(x.message); }
+  });
+}
+function staffSheet(p) {
+  const D = adm.data, mine = p ? D.staff_sites.filter(x => x.staff_id === p.id).map(x => x.site_id) : [D.sites[0]?.id];
+  sheet(`<h2>${p ? "Person bearbeiten" : "Person anlegen"}</h2>
+    <label class="f">Name</label><input type="text" id="sn" value="${esc(p?.name || "")}">
+    <label class="f">Kürzel (z. B. EI)</label><input type="text" id="si" value="${esc(p?.initials || "")}" maxlength="4">
+    <label class="f">Standorte</label>${D.sites.map(s => `<label class="row"><input type="checkbox" data-ss="${s.id}" ${mine.includes(s.id) ? "checked" : ""}> ${esc(s.name)}</label>`).join("")}
+    <label class="f">${p?.has_pin ? "Neue PIN (leer lassen = unverändert)" : "PIN (4–6 Ziffern, sagt die Person selbst ein)"}</label><input type="password" inputmode="numeric" id="sp" maxlength="6" autocomplete="new-password">
+    ${p ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="sa" ${p.active ? "checked" : ""}> aktiv</label>` : ""}
+    <button class="btn" id="ss" style="margin-top:14px">Speichern</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+  document.getElementById("cl").onclick = closeSheet;
+  document.getElementById("ss").onclick = async () => {
+    try {
+      await api("admin_staff_upsert", { staff: { id: p?.id, name: document.getElementById("sn").value, initials: document.getElementById("si").value,
+        site_ids: [...$sheet.querySelectorAll("[data-ss]")].filter(x => x.checked).map(x => x.dataset.ss),
+        pin: document.getElementById("sp").value || undefined, active: p ? document.getElementById("sa").checked : true } }, { admin: true });
+      closeSheet(); renderAdmin();
+    } catch (e) { alertSheet(e.message); }
+  };
+}
+function kbSheet(a) {
+  const D = adm.data;
+  sheet(`<h2>${a ? "Artikel bearbeiten" : "Neuer Artikel"}</h2>
+    <label class="f">Titel</label><input type="text" id="kt" value="${esc(a?.title || "")}">
+    <label class="f">Kategorie</label><input type="text" id="kc" value="${esc(a?.category || "Allgemein")}">
+    <label class="f">Gilt für</label><select id="ks"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${a?.site_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+    <label class="f">Inhalt (Listen mit „- “, fett mit **Text**)</label><textarea id="kb" style="min-height:220px">${esc(a?.body_md || "")}</textarea>
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="kr"> heute geprüft</label>
+    ${a ? `<label class="row"><input type="checkbox" id="ka" ${a.archived ? "checked" : ""}> archiviert (für das Team ausgeblendet)</label>` : ""}
+    <button class="btn" id="ksv" style="margin-top:14px">Speichern</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+  document.getElementById("cl").onclick = closeSheet;
+  document.getElementById("ksv").onclick = async () => {
+    try {
+      await api("admin_kb_upsert", { article: { id: a?.id, slug: a?.slug, title: document.getElementById("kt").value, category: document.getElementById("kc").value,
+        site_id: document.getElementById("ks").value || null, body_md: document.getElementById("kb").value, reviewed: document.getElementById("kr").checked,
+        archived: a ? document.getElementById("ka").checked : false } }, { admin: true });
+      state.kb = null; closeSheet(); renderAdmin();
+    } catch (e) { alertSheet(e.message); }
+  };
+}
+
+// ======================= Start =======================
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.tab === "heute" && LS.dev && !$sheet.innerHTML && !document.getElementById("sign")) renderToday(); });
+render();
+</script>
+</body>
+</html>
