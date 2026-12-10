@@ -88,8 +88,6 @@ label.f{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .muted{color:var(--muted)} .small{font-size:14px}
 table{width:100%;border-collapse:collapse;font-size:14px} td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
 .spin{text-align:center;color:var(--muted);padding:40px 0}
-.who{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 12px;font-size:14px;flex:none}
-.who button{border:0;background:var(--surface2);border-radius:14px;padding:4px 10px;font-size:13px;cursor:pointer}
 .inv{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
 .inv.chg{border-color:#e7c79c;background:#FFFCF7}
 .inv.low{border-color:#e9c3bf;background:#FFFBFA}
@@ -113,10 +111,7 @@ const LS = {
   get dev(){ return localStorage.getItem("praxis.device") }, set dev(v){ v ? localStorage.setItem("praxis.device", v) : localStorage.removeItem("praxis.device") },
   get admin(){ try { return JSON.parse(localStorage.getItem("praxis.admin") || "null") } catch { return null } },
   set admin(v){ v ? localStorage.setItem("praxis.admin", JSON.stringify(v)) : localStorage.removeItem("praxis.admin") },
-  get ses(){ try { return JSON.parse(localStorage.getItem("praxis.session") || "null") } catch { return null } },
-  set ses(v){ v ? localStorage.setItem("praxis.session", JSON.stringify(v)) : localStorage.removeItem("praxis.session") },
 };
-const IDLE_MS = 15 * 60 * 1000;
 const $app = document.getElementById("app"), $tabs = document.getElementById("tabs"), $sheet = document.getElementById("sheet");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmtTime = iso => new Date(iso).toLocaleTimeString("de-DE", { timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit" });
@@ -128,7 +123,6 @@ const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
 async function api(action, payload = {}, { admin = false } = {}) {
   const headers = { "content-type":"application/json" };
   if (LS.dev) headers["x-praxis-device"] = LS.dev;
-  if (LS.ses) headers["x-praxis-session"] = LS.ses.token;
   if (admin) {
     const a = LS.admin;
     if (!a) throw new Error("Bitte als Admin anmelden.");
@@ -138,8 +132,7 @@ async function api(action, payload = {}, { admin = false } = {}) {
     }
     headers.authorization = "Bearer " + LS.admin.access_token;
   }
-  try { return await raw(action, payload, headers); }
-  catch (e) { if (e.status === 440 && !admin) { LS.ses = null; closeSheet(); render(); } throw e; }
+  return raw(action, payload, headers);
 }
 async function raw(action, payload, headers) {
   let r;
@@ -173,7 +166,7 @@ function on(sel, ev, fn, root = document) { root.querySelectorAll(sel).forEach(e
 // ======================= Navigation =======================
 const state = { tab: "heute", today: null, kb: null };
 function setTabs() {
-  if (!LS.dev || (!LS.ses && state.tab !== "admin")) { $tabs.hidden = true; return; }
+  if (!LS.dev) { $tabs.hidden = true; return; }
   $tabs.hidden = false;
   const t = [["heute","☑︎","Heute"],["inventur","▤","Inventur"],["wissen","❖","Wissen"],["admin","⚙︎","Verwaltung"]];
   $tabs.innerHTML = t.map(([k,i,l]) => `<button data-t="${k}" class="${state.tab===k?"on":""}"><span class="i">${i}</span>${l}</button>`).join("");
@@ -183,62 +176,42 @@ function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
 function render() {
   setTabs();
   if (!LS.dev && state.tab !== "admin") return renderSetup();
-  if (LS.dev && !LS.ses && state.tab !== "admin") return renderLogin();
   if (state.tab === "heute") return renderToday();
   if (state.tab === "inventur") return renderInventory();
   if (state.tab === "wissen") return renderKb();
   if (state.tab === "admin") return renderAdmin();
 }
 function header(title, sub, back) {
-  const who = LS.ses && state.tab !== "admin" ? `<div class="who">${esc(LS.ses.staff.initials)}<button data-logout>Abmelden</button></div>` : "";
-  return `<div class="top">${back ? `<button class="back" id="back">‹</button>` : ""}<div class="grow"><div class="brand">DERMA LUMA</div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div>${who}</div>`;
+  return `<div class="top">${back ? `<button class="back" id="back">‹</button>` : ""}<div class="grow"><div class="brand">DERMA LUMA</div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div>`;
 }
-document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-logout]")) logout(); });
-async function logout(reason) {
-  const had = LS.ses;
-  if (had) { try { await api("staff_logout"); } catch {} }
-  LS.ses = null; closeSheet(); state.tab = "heute"; render();
-  if (reason && had) alertSheet(reason);
-}
-// Automatisch abmelden nach 15 Minuten ohne Bedienung.
-let lastActivity = Date.now();
-["pointerdown","keydown","touchstart"].forEach(ev => document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true }));
-setInterval(() => { if (LS.ses && Date.now() - lastActivity > IDLE_MS) logout("Du wurdest nach 15 Minuten ohne Bedienung abgemeldet."); }, 30_000);
 
-// ======================= Anmeldung =======================
-async function renderLogin(err) {
-  setTabs();
-  $app.innerHTML = header("Anmelden", "Wer arbeitet gerade?") + `<div class="spin">Lädt …</div>`;
-  let T;
-  try { T = await api("today"); state.today = T; }
-  catch (e) {
-    if (e.status === 401) { LS.dev = null; return render(); }
-    $app.innerHTML = header("Anmelden", "") + `<div class="err">${esc(e.message)}</div><button class="btn sec" id="retry">Erneut laden</button>`;
-    document.getElementById("retry").onclick = () => renderLogin(); return;
-  }
-  const s = { staff: null, pin: "" };
-  const draw = (msg) => {
-    let html = header("Anmelden", `${T.site.name} · ${fmtDate(T.date)}`);
-    if (!T.staff.length) html += `<div class="note">Für diesen Standort ist noch niemand mit PIN angelegt (Verwaltung → Personen).</div>`;
-    html += `<div class="card"><div class="sub">Tippe auf dein Kürzel und gib deine persönliche PIN ein. Alles, was du abhakst und unterschreibst, wird unter deinem Namen gespeichert.</div>
-      <div class="people">${T.staff.map(p => `<button data-p="${p.id}" class="${s.staff === p.id ? "on" : ""}"><b>${esc(p.initials)}</b>${esc(p.name)}</button>`).join("")}</div>`;
-    if (s.staff) html += `<div class="dots">${[0,1,2,3,4,5].map(i => `<span class="${i < s.pin.length ? "f" : ""}" ${i >= 4 && i >= s.pin.length ? 'style="opacity:.3"' : ""}></span>`).join("")}</div>
-      <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}<button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok" style="background:var(--mauve);color:#fff">OK</button></div>`;
-    if (msg || err) html += `<div class="err">${esc(msg || err)}</div>`;
-    html += `</div><p style="text-align:center"><button class="link" id="to-admin">Verwaltung (nur Admin)</button></p>`;
-    $app.innerHTML = html; err = null;
-    on("[data-p]", "click", e => { s.staff = e.currentTarget.dataset.p; s.pin = ""; draw(); });
-    on("[data-k]", "click", async e => {
-      const k = e.currentTarget.dataset.k;
-      if (k === "del") { s.pin = s.pin.slice(0, -1); return draw(); }
-      if (k !== "ok") { if (s.pin.length < 6) s.pin += k; return draw(); }
-      if (s.pin.length < 4) return draw("Die PIN hat 4 bis 6 Ziffern.");
-      try { const r = await api("staff_login", { staff_id: s.staff, pin: s.pin }); LS.ses = { token: r.token, staff: r.staff }; lastActivity = Date.now(); state.tab = "heute"; render(); }
-      catch (x) { s.pin = ""; draw(x.message); }
-    });
-    document.getElementById("to-admin").onclick = () => go("admin");
+// ======================= Unterschrift mit Kürzel + PIN =======================
+// Jede Unterschrift (Checkliste, Inventur) braucht Kürzel + persönliche PIN – so ist auf einem
+// geteilten Gerät immer klar, wer es war, ohne Anmeldemaske.
+function pinSheet({ title, sub, confirm, staff, submit }) {
+  const s = { staff: staff.length === 1 ? staff[0].id : null, pin: "" };
+  const draw = (err) => {
+    sheet(`<h2>${esc(title)}</h2><p class="sub" style="margin:4px 0 0">${esc(sub)}</p>
+      ${confirm ? `<p class="sub" style="margin:8px 0 0">${esc(confirm)}</p>` : ""}
+      ${staff.length ? `<div class="people">${staff.map(p => `<button data-p="${p.id}" class="${s.staff === p.id ? "on" : ""}"><b>${esc(p.initials)}</b>${esc(p.name)}</button>`).join("")}</div>` : `<div class="note">Für diesen Standort ist noch niemand mit PIN angelegt (Verwaltung → Personen).</div>`}
+      ${s.staff ? `<div class="sub" style="text-align:center">Persönliche PIN eingeben</div><div class="dots">${[0,1,2,3,4,5].map(i => `<span class="${i < s.pin.length ? "f" : ""}" ${i >= 4 && s.pin.length < 4 && i >= Math.max(4, s.pin.length) ? 'style="opacity:.3"' : ""}></span>`).join("")}</div>
+      <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}<button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok" style="background:var(--mauve);color:#fff">OK</button></div>` : staff.length ? `<p class="sub" style="text-align:center">Wer unterschreibt? Tippe auf dein Kürzel.</p>` : ""}
+      ${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <button class="btn sec" id="cancel" style="margin-top:12px">Abbrechen</button>`);
+    on("[data-p]", "click", e => { s.staff = e.currentTarget.dataset.p; s.pin = ""; draw(); }, $sheet);
+    on("[data-k]", "click", e => { const k = e.currentTarget.dataset.k; if (k === "del") s.pin = s.pin.slice(0, -1); else if (k === "ok") return go(); else if (s.pin.length < 6) s.pin += k; draw(); }, $sheet);
+    document.getElementById("cancel").onclick = closeSheet;
+  };
+  const go = async () => {
+    if (s.pin.length < 4) return draw("Die PIN hat 4 bis 6 Ziffern.");
+    $sheet.querySelector(".sheet").innerHTML = `<div class="spin">Wird gespeichert …</div>`;
+    try { await submit(s.staff, s.pin); } catch (e) { s.pin = ""; draw(e.message); }
   };
   draw();
+}
+async function staffList() {
+  if (!state.today) state.today = await api("today");
+  return state.today.staff;
 }
 
 // ======================= Ersteinrichtung =======================
@@ -338,28 +311,20 @@ function signSheet(ctx) {
   if (missing.length) return alertSheet("Bitte bei „" + missing[0].text + "“ begründen, warum es nicht erledigt ist.");
   if (ctx.variant !== T.suggested[ctx.kind] && (ctx.override || "").trim().length < 5) return alertSheet("Bitte oben begründen, warum heute eine andere Variante gilt.");
   const nd = ctx.tpl.items.filter(i => ctx.answers[i.id]?.status === "not_done").length;
-  sheet(`<h2>Unterschreiben</h2><p class="sub">${esc(ctx.tpl.name)}</p>
-    <div class="card"><p style="margin:0">Ich bestätige, dass ich die Punkte wie angegeben erledigt habe${nd ? ` (${nd} nicht erledigt, mit Begründung)` : ""}.</p>
-    <p class="sub" style="margin:8px 0 0">Unterschrift: <b>${esc(LS.ses.staff.name)}</b> · ${fmtTime(new Date().toISOString())} Uhr</p></div>
-    <button class="btn rose" id="do-sign">Als ${esc(LS.ses.staff.name)} unterschreiben</button>
-    <button class="btn sec" id="cancel" style="margin-top:8px">Abbrechen</button>`);
-  document.getElementById("cancel").onclick = closeSheet;
-  document.getElementById("do-sign").onclick = async () => {
-    $sheet.querySelector(".sheet").innerHTML = `<div class="spin">Wird gespeichert …</div>`;
-    try {
+  pinSheet({ title: "Unterschreiben", sub: ctx.tpl.name, staff: T.staff,
+    confirm: `Mit deiner PIN bestätigst du, dass du die Punkte wie angegeben erledigt hast${nd ? ` (${nd} nicht erledigt, mit Begründung)` : ""}.`,
+    submit: async (staffId, pin) => {
       const res = await api("sign_run", { run: {
-        template_id: ctx.tpl.id, override_reason: ctx.override || null, corrects_run_id: ctx.correctsRun,
+        template_id: ctx.tpl.id, staff_id: staffId, pin, override_reason: ctx.override || null, corrects_run_id: ctx.correctsRun,
         items: ctx.tpl.items.map(i => ({ item_id: i.id, status: ctx.answers[i.id].status, value: ctx.answers[i.id].value ?? null, comment: ctx.answers[i.id].comment || null })),
       }});
       localStorage.removeItem(draftKey(ctx.tpl.id));
       doneSheet(`${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}`, "heute");
-    } catch (e) { if (e.status !== 440) alertSheet(e.message); }
-  };
+    } });
 }
 function doneSheet(text, backTab) {
   sheet(`<div style="text-align:center;font-size:44px">✓</div><h2 style="text-align:center">Unterschrieben</h2><p class="sub" style="text-align:center">${text}</p>
-    <button class="btn" id="fin-out">Fertig und abmelden</button><button class="btn sec" id="fin" style="margin-top:8px">Weiterarbeiten</button>`);
-  document.getElementById("fin-out").onclick = () => logout();
+    <button class="btn" id="fin">Fertig</button>`);
   document.getElementById("fin").onclick = () => { closeSheet(); go(backTab); };
 }
 function alertSheet(msg) { sheet(`<p>${esc(msg)}</p><button class="btn" id="okx">OK</button>`); document.getElementById("okx").onclick = closeSheet; }
@@ -381,7 +346,7 @@ async function renderInventory() {
   $app.innerHTML = header("Inventur", "") + `<div class="spin">Lädt …</div>`;
   let O;
   try { O = await api("inventory_overview"); }
-  catch (e) { if (e.status === 440) return; $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
+  catch (e) { $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
   const T = state.today;
   let html = header("Inventur", `${T ? T.site.name + " · " : ""}Woche ${O.week.split("-W")[1]}`);
   html += `<p class="sub" style="margin-top:-6px">Einmal pro Woche je Lagerort zählen. Die Liste ist mit dem letzten Stand vorausgefüllt – nur Abweichungen ändern.</p>`;
@@ -397,7 +362,7 @@ async function openInventorySheet(areaId) {
   $app.innerHTML = header("Inventur", "", true) + `<div class="spin">Lädt …</div>`;
   let S;
   try { S = await api("inventory_sheet", { area_id: areaId }); }
-  catch (e) { if (e.status === 440) return; $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; }
+  catch (e) { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; }
   const draft = JSON.parse(localStorage.getItem(invDraftKey(areaId)) || "{}");
   const ctx = { S, qty: {}, com: draft.com || {} };
   for (const a of S.articles) ctx.qty[a.id] = draft.qty && draft.qty[a.id] !== undefined ? draft.qty[a.id] : a.previous_qty;
@@ -428,21 +393,17 @@ function drawInventory(ctx) {
   on("[data-inc]", "click", e => { const id = e.currentTarget.dataset.inc; ctx.qty[id] = Number(ctx.qty[id] || 0) + 1; redraw(); });
   on("[data-q]", "change", e => { const id = e.currentTarget.dataset.q; ctx.qty[id] = e.currentTarget.value === "" ? null : Math.max(0, Number(e.currentTarget.value)); redraw(); });
   on("[data-com]", "input", e => { ctx.com[e.currentTarget.dataset.com] = e.currentTarget.value; save(); });
-  const b = document.getElementById("inv-sign"); if (b) b.onclick = () => {
+  const b = document.getElementById("inv-sign"); if (b) b.onclick = async () => {
     const diff = S.articles.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
     const low = S.articles.filter(a => a.min_qty !== null && Number(ctx.qty[a.id]) < Number(a.min_qty)).length;
-    sheet(`<h2>Inventur unterschreiben</h2><p class="sub">${esc(S.area.name)} · ${S.articles.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}</p>
-      <div class="card"><p style="margin:0">Ich bestätige, dass ich die Mengen selbst gezählt habe.</p><p class="sub" style="margin:8px 0 0">Unterschrift: <b>${esc(LS.ses.staff.name)}</b></p></div>
-      <button class="btn rose" id="do-sign">Als ${esc(LS.ses.staff.name)} unterschreiben</button><button class="btn sec" id="cancel" style="margin-top:8px">Abbrechen</button>`);
-    document.getElementById("cancel").onclick = closeSheet;
-    document.getElementById("do-sign").onclick = async () => {
-      $sheet.querySelector(".sheet").innerHTML = `<div class="spin">Wird gespeichert …</div>`;
-      try {
-        const r = await api("inventory_sign", { count: { area_id: S.area.id, lines: S.articles.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null })) } });
+    let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
+    pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${S.articles.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}`, staff,
+      confirm: "Mit deiner PIN bestätigst du, dass du die Mengen selbst gezählt hast.",
+      submit: async (staffId, pin) => {
+        const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: S.articles.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null })) } });
         localStorage.removeItem(invDraftKey(S.area.id));
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
-      } catch (e) { if (e.status !== 440) alertSheet(e.message); }
-    };
+      } });
   };
 }
 
