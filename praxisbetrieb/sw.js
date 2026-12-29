@@ -1,10 +1,12 @@
 // Nur die App-Hülle offline vorhalten. API-Antworten (Protokolle, PINs) werden nie gecacht.
-const CACHE = "praxisbetrieb-v5";
-const FILES = ["./", "index.html", "manifest.webmanifest", "logo.webp", "raum-karlsruhe.webp", "raum-rhaunen.webp", "icon-180.png", "icon-192.png"];
+const CACHE = "praxisbetrieb-v6";
+const FILES = ["./", "index.html", "manifest.webmanifest", "preise.json", "logo.webp", "raum-karlsruhe.webp", "raum-rhaunen.webp", "icon-180.png", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  // Bilder ändern sich nur mit neuer Cache-Version, deshalb zuerst aus dem Speicher.
+  if (/\.(webp|png)$/.test(u.pathname)) return e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
   e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request)));
 });

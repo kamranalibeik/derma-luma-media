@@ -1,0 +1,600 @@
+{
+ "stand": "2026-12-29",
+ "gruppen": [
+  {
+   "slug": "botox",
+   "name": "Botox",
+   "items": [
+    {
+     "n": "Botox: 1 Zone (z.B. Stirn, Glabella oder Krähenfüße)",
+     "p": 159
+    },
+    {
+     "n": "Botox: 2 Zonen",
+     "p": 259
+    },
+    {
+     "n": "Botox: 3 Zonen (Komplettbehandlung oberes Gesicht)",
+     "p": 349
+    },
+    {
+     "n": "Botox: Bunny Lines",
+     "p": 159
+    },
+    {
+     "n": "Botox: Lippenfalten",
+     "p": 159
+    }
+   ]
+  },
+  {
+   "slug": "hyperhidrose",
+   "name": "Hyperhidrose-Behandlung",
+   "items": [
+    {
+     "n": "Hyperhidrose-Behandlung: Achseln (beide Seiten)",
+     "p": 499
+    },
+    {
+     "n": "Hyperhidrose-Behandlung: Hände (beide Seiten)",
+     "p": 499
+    },
+    {
+     "n": "Hyperhidrose-Behandlung: Stirn / Gesicht",
+     "p": 159
+    },
+    {
+     "n": "Hyperhidrose-Behandlung: Füße (beide Seiten)",
+     "p": 499
+    }
+   ]
+  },
+  {
+   "slug": "masseter-botox",
+   "name": "Masseter-Botox",
+   "items": [
+    {
+     "n": "Masseter-Botox (beide Seiten)",
+     "p": 229
+    },
+    {
+     "n": "Masseter-Botox + Bruxismus-Behandlung intensiv",
+     "p": 399
+    }
+   ]
+  },
+  {
+   "slug": "nefertiti-lift",
+   "name": "Nefertiti-Lift",
+   "items": [
+    {
+     "n": "Nefertiti-Lift (Kieferlinie)",
+     "p": 349
+    }
+   ]
+  },
+  {
+   "slug": "skinbotox",
+   "name": "Skinbotox",
+   "items": [
+    {
+     "n": "Skinbotox (1 Sitzung)",
+     "p": 299
+    }
+   ]
+  },
+  {
+   "slug": "barbie-botox",
+   "name": "Barbie Botox",
+   "items": [
+    {
+     "n": "Barbie Botox",
+     "p": 399
+    }
+   ]
+  },
+  {
+   "slug": "migraene-botox",
+   "name": "Migräne Botox",
+   "items": [
+    {
+     "n": "Migräne Botox (komplettes Protokoll)",
+     "p": 449
+    }
+   ]
+  },
+  {
+   "slug": "lippen-unterspritzung",
+   "name": "Lippen-Unterspritzung",
+   "items": [
+    {
+     "n": "Lippenunterspritzung 1ml",
+     "p": 299
+    },
+    {
+     "n": "Lippenkonturierung",
+     "p": 299
+    }
+   ]
+  },
+  {
+   "slug": "kinnaufbau",
+   "name": "Kinnaufbau",
+   "items": [
+    {
+     "n": "Kinnaufbau 1ml",
+     "p": 299
+    },
+    {
+     "n": "Kinnaufbau 2ml",
+     "p": 599
+    },
+    {
+     "n": "Kinnaufbau: Kinn + Jawline Kombi",
+     "p": 899
+    },
+    {
+     "n": "Kinnaufbau: Auffrischung",
+     "p": 299
+    }
+   ]
+  },
+  {
+   "slug": "wangenaufbau",
+   "name": "Wangenaufbau",
+   "items": [
+    {
+     "n": "Wangenaufbau 1ml",
+     "p": 299
+    },
+    {
+     "n": "Wangenaufbau 2ml",
+     "p": 599
+    },
+    {
+     "n": "Wangenaufbau: Cheek Lifting Behandlung",
+     "p": 699
+    },
+    {
+     "n": "Wangenaufbau: Auffrischung",
+     "p": 299
+    }
+   ]
+  },
+  {
+   "slug": "nasolabialfalte",
+   "name": "Nasolabialfalte",
+   "items": [
+    {
+     "n": "Nasolabialfalten 1ml",
+     "p": 299
+    },
+    {
+     "n": "Nasolabialfalten 2ml",
+     "p": 599
+    },
+    {
+     "n": "Nasolabialfalte: Kombi Nasolabial + Wangen",
+     "p": 799
+    },
+    {
+     "n": "Nasolabialfalte: Auffrischung",
+     "p": 249
+    }
+   ]
+  },
+  {
+   "slug": "jawline-filler",
+   "name": "Jawline Filler",
+   "items": [
+    {
+     "n": "Jawline Filler 3ml",
+     "p": 749
+    },
+    {
+     "n": "Jawline Filler 4ml",
+     "p": 949
+    },
+    {
+     "n": "Jawline Filler 5ml",
+     "p": 1149
+    }
+   ]
+  },
+  {
+   "slug": "nasenkorrektur-ohne-op",
+   "name": "Nasenkorrektur ohne OP",
+   "items": [
+    {
+     "n": "Nasenkorrektur",
+     "p": 399
+    },
+    {
+     "n": "Nasenkorrektur ohne OP: Nasenhöcker-Glättung",
+     "p": 399
+    },
+    {
+     "n": "Nasenkorrektur ohne OP: Nasenspitzen-Anhebung",
+     "p": 399
+    },
+    {
+     "n": "Nasenkorrektur ohne OP: Auffrischung",
+     "p": 399
+    }
+   ]
+  },
+  {
+   "slug": "augenringe",
+   "name": "Augenringe unterspritzen",
+   "items": [
+    {
+     "n": "Augenringe unterspritzen: Tränenrinne beidseitig",
+     "p": 399
+    },
+    {
+     "n": "Augenringe unterspritzen: Tränenrinne + Wangen Kombi",
+     "p": 699
+    }
+   ]
+  },
+  {
+   "slug": "hyaluronidase",
+   "name": "Hyaluronidase",
+   "items": [
+    {
+     "n": "Hyaluronidase pro Zone",
+     "p": 199
+    },
+    {
+     "n": "Hyaluronidase: Notfallbehandlung",
+     "p": 249
+    }
+   ]
+  },
+  {
+   "slug": "liquid-facelift",
+   "name": "Liquid Facelift",
+   "items": [
+    {
+     "n": "Liquid Facelift Basis (3 ml)",
+     "p": 749
+    },
+    {
+     "n": "Liquid Facelift: Zusätzlich (1ml)",
+     "p": 200
+    }
+   ]
+  },
+  {
+   "slug": "schlaefenaufbau",
+   "name": "Schläfenaufbau",
+   "items": [
+    {
+     "n": "Schläfenaufbau beidseitig (ca. 1-2 ml)",
+     "p": 399
+    }
+   ]
+  },
+  {
+   "slug": "halsverjuengung",
+   "name": "Halsverjüngung",
+   "items": [
+    {
+     "n": "Halsverjüngung: Botox Hals (Nefertiti Lift)",
+     "p": 349
+    },
+    {
+     "n": "Halsverjüngung: Profhilo Hals",
+     "p": 349
+    },
+    {
+     "n": "Halsverjüngung: Skinbooster Hals",
+     "p": 299
+    },
+    {
+     "n": "Halsverjüngung: Kombi-Behandlung",
+     "p": 549
+    }
+   ]
+  },
+  {
+   "slug": "handverjuengung",
+   "name": "Handverjüngung",
+   "items": [
+    {
+     "n": "Handverjüngung mit Filler (beide Hände)",
+     "p": 499
+    },
+    {
+     "n": "Handverjüngung: Skinbooster Hände",
+     "p": 349
+    },
+    {
+     "n": "Handverjüngung: Profhilo Hände",
+     "p": 399
+    }
+   ]
+  },
+  {
+   "slug": "skinbooster",
+   "name": "Skinbooster",
+   "items": [
+    {
+     "n": "Skinbooster Gesicht",
+     "p": 299
+    },
+    {
+     "n": "Skinbooster Hals",
+     "p": 299
+    },
+    {
+     "n": "Skinbooster Dekolleté",
+     "p": 299
+    },
+    {
+     "n": "Skinbooster Hände",
+     "p": 299
+    },
+    {
+     "n": "Skinbooster: 2er Kur (empfohlen)",
+     "p": 499
+    }
+   ]
+  },
+  {
+   "slug": "skinbooster-unterlider",
+   "name": "Skinbooster Unterlider",
+   "items": [
+    {
+     "n": "Skinbooster Unterlider: Unterlider beidseitig",
+     "p": 299
+    },
+    {
+     "n": "Skinbooster Unterlider: Unterlider + Krähenfüße",
+     "p": 399
+    },
+    {
+     "n": "Kombi mit Gesichts-Skinbooster",
+     "p": 449
+    },
+    {
+     "n": "Skinbooster Unterlider: 3er Kur Unterlider",
+     "p": 749
+    }
+   ]
+  },
+  {
+   "slug": "profhilo",
+   "name": "Profhilo",
+   "items": [
+    {
+     "n": "Profhilo Gesicht",
+     "p": 299
+    },
+    {
+     "n": "Profhilo Hals",
+     "p": 299
+    },
+    {
+     "n": "Profhilo Gesicht + Hals",
+     "p": 499
+    },
+    {
+     "n": "Profhilo 2er Kur (empfohlen)",
+     "p": 499
+    }
+   ]
+  },
+  {
+   "slug": "polynukleotide",
+   "name": "Polynukleotide",
+   "items": [
+    {
+     "n": "Polynukleotide Gesicht",
+     "p": 299
+    },
+    {
+     "n": "Polynukleotide Kopfhaut",
+     "p": 299
+    },
+    {
+     "n": "Polynukleotide Augenpartie",
+     "p": 299
+    },
+    {
+     "n": "Polynukleotide: 3er Kur (empfohlen)",
+     "p": 699
+    }
+   ]
+  },
+  {
+   "slug": "sculptra",
+   "name": "Sculptra",
+   "items": [
+    {
+     "n": "Sculptra Gesicht (1 Flakon)",
+     "p": 699
+    },
+    {
+     "n": "Sculptra Gesicht (2 Flakons – empfohlen)",
+     "p": 1299
+    }
+   ]
+  },
+  {
+   "slug": "sculptra-body",
+   "name": "Sculptra Body",
+   "items": [
+    {
+     "n": "Sculptra Body (1 Flakon)",
+     "p": 699
+    },
+    {
+     "n": "Sculptra Body: Po-Behandlung (2-4 Flakons)",
+     "p": 1299
+    },
+    {
+     "n": "Sculptra Body: Oberschenkel (pro Bereich)",
+     "p": 599
+    }
+   ]
+  },
+  {
+   "slug": "radiesse",
+   "name": "Radiesse",
+   "items": [
+    {
+     "n": "Radiesse 1,5 ml (1 Spritze)",
+     "p": 549
+    },
+    {
+     "n": "Radiesse: Kieferlinie/Kinn (2 Spritzen)",
+     "p": 999
+    },
+    {
+     "n": "Radiesse: Handrückenverjüngung (beide Hände)",
+     "p": 699
+    }
+   ]
+  },
+  {
+   "slug": "fett-weg-spritze",
+   "name": "Fett-Weg-Spritze",
+   "items": [
+    {
+     "n": "Fett-Weg-Spritze: Gesicht (bis 10 ml) – 1 Sitzung",
+     "p": 249
+    },
+    {
+     "n": "Fett-Weg-Spritze: Gesicht (bis 10 ml) – 2 Sitzungen",
+     "p": 399
+    },
+    {
+     "n": "Fett-Weg-Spritze: Gesicht (bis 10 ml) – 3 Sitzungen",
+     "p": 579
+    },
+    {
+     "n": "Fett-Weg-Spritze: Körper (bis 40 ml) – 1 Sitzung",
+     "p": 399
+    },
+    {
+     "n": "Fett-Weg-Spritze: Körper (bis 40 ml) – 2 Sitzungen",
+     "p": 699
+    },
+    {
+     "n": "Fett-Weg-Spritze: Körper (bis 40 ml) – 3 Sitzungen",
+     "p": 899
+    }
+   ]
+  },
+  {
+   "slug": "chemisches-peeling",
+   "name": "Chemisches Peeling",
+   "items": [
+    {
+     "n": "Chemisches Peeling: Einzelsitzung",
+     "p": 299
+    },
+    {
+     "n": "Chemisches Peeling: Peeling-Kur (4 Sitzungen)",
+     "p": 699
+    }
+   ]
+  },
+  {
+   "slug": "harmonyca",
+   "name": "HArmonyCA",
+   "items": [
+    {
+     "n": "HArmonyCA (2 Ampullen)",
+     "p": 999
+    },
+    {
+     "n": "HArmonyCA Plus (3 Ampullen)",
+     "p": 1299
+    }
+   ]
+  },
+  {
+   "slug": "marionettenfalten",
+   "name": "Marionettenfalten",
+   "items": [
+    {
+     "n": "Marionettenfaltenkorrektur",
+     "p": 299,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "microneedling",
+   "name": "Microneedling",
+   "items": [
+    {
+     "n": "Microneedling",
+     "p": 299,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "contour-lift",
+   "name": "Contour Lift",
+   "items": [
+    {
+     "n": "Contour Lift",
+     "p": 999,
+     "ab": true
+    },
+    {
+     "n": "Contour Lift Plus",
+     "p": 1299,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "julaine",
+   "name": "Julaine",
+   "items": [
+    {
+     "n": "Julaine",
+     "p": 999,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "juvelook",
+   "name": "Juvelook",
+   "items": [
+    {
+     "n": "Juvelook Unterlider",
+     "p": 999,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "profhilo-structura",
+   "name": "Profhilo Structura",
+   "items": [
+    {
+     "n": "Profhilo Structura",
+     "p": 699,
+     "ab": true
+    }
+   ]
+  },
+  {
+   "slug": "beratung",
+   "name": "Beratung",
+   "items": [
+    {
+     "n": "Beratung ohne Behandlung",
+     "p": 50
+    }
+   ]
+  }
+ ]
+}
