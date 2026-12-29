@@ -669,7 +669,7 @@ function drawInventory(ctx) {
 // Die App kassiert nicht. Patientennamen erscheinen erst nach PIN und bleiben nur im Arbeitsspeicher.
 const pay = { unlock: null, until: 0, timer: null, date: null, data: null };
 const METHOD = { bar:"Bar", karte:"Karte", online:"Online", gutschein:"Gutschein", ueberweisung:"Überweisung" };
-const PKIND = { behandlung:"Behandlung", paket:"Paket", produkt:"Produkt", gutschein_verkauf:"Gutschein-Verkauf" };
+const PKIND = { behandlung:"Behandlung", beratung:"Beratung", paket:"Paket", produkt:"Produkt", gutschein_verkauf:"Gutschein-Verkauf" };
 const eur = v => Number(v || 0).toLocaleString("de-DE", { style:"currency", currency:"EUR" });
 const toCents = v => Math.round(Number(String(v ?? "").trim().replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) * 100);
 const centsIn = c => (c / 100).toFixed(2).replace(".", ",");
@@ -760,6 +760,10 @@ const allItems = () => PL ? PL.gruppen.flatMap(g => g.items) : [];
 const CMAP = [[/nefertiti/i,"nefertiti-lift"],[/skinbotox|glass/i,"skinbotox"],[/masseter|knirsch/i,"masseter-botox"],[/schwitz|hyperhid/i,"hyperhidrose"],[/barbie/i,"barbie-botox"],[/migr/i,"migraene-botox"],[/botox/i,"botox"],[/marionett/i,"marionettenfalten"],[/lippen/i,"lippen-unterspritzung"],[/nasolab/i,"nasolabialfalte"],[/nase/i,"nasenkorrektur-ohne-op"],[/jawline/i,"jawline-filler"],[/kinn/i,"kinnaufbau"],[/wange/i,"wangenaufbau"],[/hylase|aufl.sen/i,"hyaluronidase"],[/contour/i,"contour-lift"],[/julain|jul.in/i,"julaine"],[/juvelook/i,"juvelook"],[/sculptra.*(body|po)/i,"sculptra-body"],[/sculptra/i,"sculptra"],[/harmonyca/i,"harmonyca"],[/radiesse/i,"radiesse"],[/structura/i,"profhilo-structura"],[/profhilo/i,"profhilo"],[/polynuk|lachs/i,"polynukleotide"],[/nctf|unterlid|augenring/i,"skinbooster-unterlider"],[/skinbooster/i,"skinbooster"],[/fett/i,"fett-weg-spritze"],[/peeling/i,"chemisches-peeling"],[/needling|dermapen/i,"microneedling"]];
 const groupOf = service => { const m = service && CMAP.find(([re]) => re.test(service)); return m && PL ? PL.gruppen.find(g => g.slug === m[1]) : null; };
 const SEP = "; ";
+// Beratung ist eine eigene Art. Gespeichert wird sie als Behandlung mit festem Text, daran wird sie wiedererkannt.
+const consult = () => allItems().find(i => i.n === "Beratung ohne Behandlung");
+const setConsult = l => { const b = consult(); l.kind = "beratung"; l.items = b ? [b] : []; l.treatment = b ? "" : "Beratung ohne Behandlung"; };
+const isConsult = (service, cents) => { const b = consult(); return /^beratung ohne/i.test(service || "") || (/^beratung/i.test(service || "") && !!b && cents === Math.round(b.p * 100)); };
 // Gespeicherter Text ↔ Auswahl: bekannte Namen werden Häkchen, der Rest bleibt freier Text.
 function splitTreatment(text) {
   const parts = String(text || "").split(SEP).filter(Boolean), items = [], rest = [];
@@ -771,7 +775,7 @@ function suggest(service, cents) {
   if (!PL) return [];
   const g = groupOf(service), fit = i => Math.round(i.p * 100) === cents;
   const own = g ? [...g.items].sort((a, b) => fit(b) - fit(a)) : [];
-  return own.length ? own.slice(0, 5) : allItems().filter(fit).slice(0, 5);
+  return own.length ? own.slice(0, 5) : allItems().filter(i => fit(i) && i !== consult()).slice(0, 5);
 }
 // Preischeck je Anteil: null = nicht prüfbar
 function priceCheck(l, cents) {
@@ -781,7 +785,9 @@ function priceCheck(l, cents) {
 }
 function lineFrom(a, amount) {
   const c = amount === null ? 0 : toCents(amount), fit = a ? suggest(a.service, c).filter(i => groupOf(a.service) && Math.round(i.p * 100) === c) : [];
-  return { appointment_key: a?.key || null, service: a?.service || "", practitioner_id: a?.practitioner_id || null, items: fit.length === 1 ? fit : [], treatment: "", kind: "behandlung", amount: amount === null ? "" : centsIn(c) };
+  const l = { appointment_key: a?.key || null, service: a?.service || "", practitioner_id: a?.practitioner_id || null, items: fit.length === 1 ? fit : [], treatment: "", kind: "behandlung", amount: amount === null ? "" : centsIn(c) };
+  if (a && isConsult(a.service, c)) setConsult(l);
+  return l;
 }
 const WHY_LESS = ["Aktion oder Rabatt", "Beratung angerechnet", "Anzahlung oder Teilzahlung", "Rest mit Gutschein bezahlt"], WHY_MORE = ["Trinkgeld", "Mehr Menge gebraucht"];
 async function paySheet(c) {
@@ -790,8 +796,8 @@ async function paySheet(c) {
   for (const l of c.lines) {
     const a = D.appointments.find(x => x.key === l.appointment_key);
     l.service = l.service || a?.service || "";
-    if (!l.items) Object.assign(l, splitTreatment(l.treatment));
-    else if (a && !l.items.length && !l.treatment) l.items = lineFrom(a, c.lines.length === 1 ? c.amount : l.amount).items;
+    if (!l.items) { Object.assign(l, splitTreatment(l.treatment)); if (l.kind === "behandlung" && fullTreatment(l) === "Beratung ohne Behandlung") setConsult(l); }
+    else if (a && !l.items.length && !l.treatment) { const n = lineFrom(a, c.lines.length === 1 ? c.amount : l.amount); l.items = n.items; l.kind = n.kind; }
   }
   if (c.prev) { const m = /^Preis: ([^(]+) \(/.exec(c.prev.reason || ""); if (m) c.why = m[1]; }
   const centsOf = l => c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0;
@@ -801,12 +807,13 @@ async function paySheet(c) {
     : `<span class="pill warn">${eur(Math.abs(k.diff) / 100)} ${k.diff < 0 ? "weniger" : "mehr"} als Preisliste (${k.open ? "ab " : ""}${eur(k.list / 100)})</span>`;
   const itemRow = (l, i, it) => `<label class="pick ${l.items.includes(it) ? "on" : ""}"><input type="checkbox" data-it="${i}:${allItems().indexOf(it)}" ${l.items.includes(it) ? "checked" : ""}><span class="grow">${esc(it.n)}</span><b>${it.ab ? "ab " : ""}${it.p} €</b></label>`;
   const picker = (l, i) => {
+    if (l.kind === "beratung") return consult() ? `<div class="sub" style="margin-top:8px">Beratung ohne Behandlung am selben Tag: ${consult().p} €. Wurde auch behandelt, bitte „Behandlung“ wählen.</div>` : "";
     if (l.kind === "gutschein_verkauf" || l.kind === "produkt" || !PL) return `<label class="f">${l.kind === "produkt" ? "Welches Produkt?" : l.kind === "gutschein_verkauf" ? "Gutschein für" : "Was wurde gemacht?"}</label><input type="text" data-f="${i}:treatment" value="${esc(l.treatment)}">`;
     const sug = suggest(l.service, centsOf(l)), top = [...l.items, ...sug.filter(x => !l.items.includes(x))];
     if (l.more === undefined && !top.length && !l.treatment) l.more = true; // nichts Passendes: Liste gleich zeigen
     return `<label class="f">Was wurde gemacht?${l.service ? ` Gebucht: ${esc(l.service)}` : ""}</label>${top.length ? `<div class="picks">${top.map(x => itemRow(l, i, x)).join("")}</div>` : ""}
       <button class="link" data-more="${i}">${l.more ? "Liste schließen" : top.length ? "Andere oder weitere Behandlung" : "Behandlung auswählen"}</button>
-      ${l.more ? `<div class="search">${ic("search")}<input type="search" data-pq="${i}" placeholder="Behandlung suchen" aria-label="Behandlung suchen" value="${esc(l.q || "")}"></div><div class="picks all" data-list="${i}">${PL.gruppen.map(g => `<div data-g>${`<div class="pgr">${esc(g.name)}</div>`}${g.items.map(x => `<div data-n="${esc((g.name + " " + x.n).toLowerCase())}">${itemRow(l, i, x)}</div>`).join("")}</div>`).join("")}</div>
+      ${l.more ? `<div class="search">${ic("search")}<input type="search" data-pq="${i}" placeholder="Behandlung suchen" aria-label="Behandlung suchen" value="${esc(l.q || "")}"></div><div class="picks all" data-list="${i}">${PL.gruppen.filter(g => g.slug !== "beratung").map(g => `<div data-g>${`<div class="pgr">${esc(g.name)}</div>`}${g.items.map(x => `<div data-n="${esc((g.name + " " + x.n).toLowerCase())}">${itemRow(l, i, x)}</div>`).join("")}</div>`).join("")}</div>
       <label class="f">Nicht in der Liste? Hier eintragen</label><input type="text" data-f="${i}:treatment" value="${esc(l.treatment)}">` : l.treatment ? `<div class="sub">Zusätzlich: ${esc(l.treatment)}</div>` : ""}`;
   };
   const draw = err => {
@@ -817,7 +824,7 @@ async function paySheet(c) {
       ${c.lines.map((l, i) => `<div class="line">
         <label class="f">Termin</label><select data-f="${i}:appointment_key"><option value="">Kein Termin</option>${l.appointment_key && !D.appointments.some(a => a.key === l.appointment_key) ? `<option value="${esc(l.appointment_key)}" selected>Bisheriger Termin</option>` : ""}${D.appointments.map(a => `<option value="${esc(a.key)}" ${l.appointment_key === a.key ? "selected" : ""}>${esc(a.start)} ${esc(a.patient)} · ${esc(a.service || "")}${a.taken ? " (schon bezahlt)" : ""}</option>`).join("")}</select>
         <label class="f">Behandler</label><select data-f="${i}:practitioner_id"><option value="">Bitte wählen</option>${D.practitioners.map(p => `<option value="${p.id}" ${Number(l.practitioner_id) === p.id ? "selected" : ""}>${esc(p.name)}${p.today ? " (heute da)" : ""}</option>`).join("")}</select>
-        <label class="f">Art</label><select data-f="${i}:kind">${Object.entries(PKIND).map(([k, n]) => `<option value="${k}" ${l.kind === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <label class="f">Art</label><div class="chips" style="margin:0">${Object.entries(PKIND).map(([k, n]) => `<button data-kd="${i}:${k}" class="${l.kind === k ? "on" : ""}" aria-pressed="${l.kind === k}">${n}</button>`).join("")}</div>
         ${picker(l, i)}<div data-chk="${i}" style="margin-top:8px"></div>
         ${c.lines.length > 1 ? `<div class="row"><div style="flex:1"><label class="f">Anteil in Euro</label><input type="text" inputmode="decimal" data-f="${i}:amount" value="${esc(l.amount)}"></div><button class="link" data-del="${i}" style="margin-top:30px">Entfernen</button></div>` : ""}</div>`).join("")}
       <button class="link" id="padd" style="margin-top:12px">Betrag aufteilen (weitere Person oder Leistung)</button>
@@ -847,6 +854,16 @@ async function paySheet(c) {
     };
     showRest(); showCheck();
     on("[data-it]", "change", e => { const [i, n] = e.currentTarget.dataset.it.split(":").map(Number), l = c.lines[i], it = allItems()[n]; l.items = l.items.includes(it) ? l.items.filter(x => x !== it) : [...l.items, it]; draw(); }, $sheet);
+    on("[data-kd]", "click", e => {
+      const [i, k] = e.currentTarget.dataset.kd.split(":"), l = c.lines[Number(i)]; if (l.kind === k) return;
+      if (l.kind === "beratung") { l.items = []; l.treatment = ""; }
+      if (l.kind === "gutschein_verkauf" && l.treatment === "Gutschein") l.treatment = "";
+      l.kind = k; l.more = undefined;
+      if (k === "beratung") setConsult(l);
+      if (k === "produkt" || k === "gutschein_verkauf") l.items = [];
+      if (k === "gutschein_verkauf" && !l.treatment) l.treatment = "Gutschein";
+      draw();
+    }, $sheet);
     on("[data-more]", "click", e => { const l = c.lines[Number(e.currentTarget.dataset.more)]; l.more = !l.more; draw(); }, $sheet);
     const filterList = i => { const w = (c.lines[i].q || "").trim().toLowerCase(), box = $sheet.querySelector(`[data-list="${i}"]`); box.querySelectorAll("[data-n]").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); box.querySelectorAll("[data-g]").forEach(x => { x.hidden = !x.querySelector("[data-n]:not([hidden])"); }); };
     on("[data-pq]", "input", e => { const i = Number(e.currentTarget.dataset.pq); c.lines[i].q = e.currentTarget.value; filterList(i); }, $sheet);
@@ -854,8 +871,7 @@ async function paySheet(c) {
     on("[data-f]", "change", e => {
       const v = e.currentTarget.dataset.f, n = v.indexOf(":"), l = c.lines[Number(v.slice(0, n))], f = v.slice(n + 1);
       l[f] = e.currentTarget.value || null;
-      if (f === "appointment_key") { const a = D.appointments.find(x => x.key === l[f]); l.service = a?.service || ""; if (a) { l.practitioner_id = a.practitioner_id; if (!l.items.length && !l.treatment) l.items = lineFrom(a, centsOf(l) / 100).items; } draw(); }
-      if (f === "kind") { if (l.kind === "produkt" || l.kind === "gutschein_verkauf") l.items = []; if (l.kind === "gutschein_verkauf" && !l.treatment) l.treatment = "Gutschein"; draw(); }
+      if (f === "appointment_key") { const a = D.appointments.find(x => x.key === l[f]); l.service = a?.service || ""; if (a) { l.practitioner_id = a.practitioner_id; if (l.kind === "beratung" || (l.kind === "behandlung" && !l.items.length && !l.treatment)) { const n = lineFrom(a, centsOf(l) / 100); l.kind = n.kind; l.items = n.items; l.treatment = n.treatment; } } draw(); }
     }, $sheet);
     on("[data-f]", "input", e => { const v = e.currentTarget.dataset.f, n = v.indexOf(":"); if (e.currentTarget.tagName === "INPUT") c.lines[Number(v.slice(0, n))][v.slice(n + 1)] = e.currentTarget.value; showRest(); showCheck(); }, $sheet);
     on("[data-del]", "click", e => { c.lines.splice(Number(e.currentTarget.dataset.del), 1); if (c.lines.length === 1 && toCents(c.amount)) c.lines[0].amount = centsIn(toCents(c.amount)); draw(); }, $sheet);
@@ -875,7 +891,7 @@ async function paySheet(c) {
     if (!voided && c.lines.some(l => fullTreatment(l).length > 200)) return draw("Das ist zu viel für einen Eintrag. Bitte den Betrag aufteilen.");
     if (bad && (c.why || "").trim().length < 3) return draw("Der Betrag passt nicht zur Preisliste. Bitte den Grund antippen.");
     const why = bad ? `Preis: ${c.why.trim().replace(/[()]/g, "")} (Liste ${eur(bad.list / 100)}, bezahlt ${eur((bad.list + bad.diff) / 100)})` : "";
-    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind, amount: c.lines.length === 1 ? amount : toCents(l.amount) / 100 }));
+    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind === "beratung" ? "behandlung" : l.kind, amount: c.lines.length === 1 ? amount : toCents(l.amount) / 100 }));
     $sheet.querySelectorAll("button").forEach(b => b.disabled = true); $sheet.querySelector("#psave").textContent = "Wird gespeichert …";
     try {
       await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? c.method : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
