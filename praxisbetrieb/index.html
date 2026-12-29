@@ -594,7 +594,7 @@ function drawInvOverview() {
   let html = header("Inventur", `${T ? T.site.name + ", " : ""}Kalenderwoche ${Number(O.week.split("-W")[1])}`) + `<div class="cols"><div>`;
   html += `<div class="block" style="margin-top:0">Zählen${act.length ? `<span>${c} von ${act.length} diese Woche</span>` : ""}</div>`;
   if (!O.areas.length) html += `<div class="empty">${ic("inventur")}<b>Noch keine Lagerorte</b>Ein Admin legt sie unter Verwaltung, Standorte an.</div>`;
-  else html += `<div class="list">${O.areas.map(a => `<button class="rowbtn" data-area="${a.id}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${a.article_count ? `${a.article_count} Artikel, ` + (a.last ? `zuletzt ${fmtDT(a.last.signed_at)} von ${esc(a.last.signed_by_name)}` : "noch nie gezählt") : "noch keine Artikel angelegt"}</span></span>${!a.article_count ? "" : a.done_this_week ? `<span class="pill ok">gezählt</span>` : localStorage.getItem(invDraftKey(a.id)) ? `<span class="pill warn">angefangen</span>` : `<span class="pill warn">fällig</span>`}${ic("go", "go")}</button>`).join("")}</div>
+  else html += `<div class="list">${O.areas.map(a => `<button class="rowbtn" data-area="${a.id}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${a.article_count ? (a.overflow_of ? `Vorrat für ${esc(a.overflow_of)}, ` : `${a.article_count} Artikel, `) + (a.last ? `zuletzt ${fmtDT(a.last.signed_at)} von ${esc(a.last.signed_by_name)}` : "noch nie gezählt") : "noch keine Artikel angelegt"}</span></span>${!a.article_count ? "" : a.done_this_week ? `<span class="pill ok">gezählt</span>` : localStorage.getItem(invDraftKey(a.id)) ? `<span class="pill warn">angefangen</span>` : `<span class="pill warn">fällig</span>`}${ic("go", "go")}</button>`).join("")}</div>
     <p class="sub">Die Mengen sind mit dem letzten Stand vorausgefüllt. Du änderst nur, was abweicht.</p>`;
   $app.innerHTML = html + `</div><div id="order"></div></div>`;
   on("[data-area]", "click", e => openInventorySheet(e.currentTarget.dataset.area));
@@ -602,12 +602,17 @@ function drawInvOverview() {
 }
 function drawOrder() {
   const sheets = state.sheets, T = state.today, O = state.inv;
-  const low = sheets.filter(Boolean).flatMap(s => s.articles.filter(a => a.min_qty !== null && a.previous_qty !== null && a.previous_qty < Number(a.min_qty)).map(a => ({ ...a, area: s.area.name, need: a.target_qty !== null && Number(a.target_qty) > a.previous_qty ? Number(a.target_qty) - a.previous_qty : null })));
+  // Vorrat im Überlauf (Keller) zählt mit: erst holen, bestellt wird nur, was insgesamt fehlt.
+  const under = sheets.filter(Boolean).flatMap(s => s.articles.filter(a => a.min_qty !== null && a.previous_qty !== null && a.previous_qty < Number(a.min_qty)).map(a => {
+    const total = a.previous_qty + (a.reserve_qty || 0);
+    return { ...a, total, area: s.area.name, from: s.reserve_area, need: a.target_qty !== null && Number(a.target_qty) > total ? Number(a.target_qty) - total : null };
+  }));
+  const low = under.filter(a => a.total < Number(a.min_qty)), fetchable = under.filter(a => a.reserve_qty > 0);
   const missed = sheets.includes(null);
   if (!sheets.length) return;
-  document.getElementById("order").innerHTML = `<div class="block">Nachbestellen<span>${low.length || ""}</span></div>` + (missed ? `<div class="err">Nicht alle Lagerorte konnten geladen werden. Die Liste ist unvollständig.</div>` : "") + (low.length ? `<div class="list">${low.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.area)}, noch ${a.previous_qty} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span>${a.need ? `<b>${a.need} ${esc(a.unit)}</b>` : `<span class="pill bad">zu wenig</span>`}</div>`).join("")}</div><button class="btn sec" id="ocopy" style="margin-top:10px">${ic("copy")}<span>Bestellliste kopieren</span></button>` : missed ? "" : `<div class="empty">${ic("check")}<b>Nichts nachzubestellen</b>Bei der letzten Zählung lag kein Artikel unter dem Mindestbestand.</div>`);
+  document.getElementById("order").innerHTML = (fetchable.length ? `<div class="block">Auffüllen<span>${fetchable.length}</span></div><div class="list">${fetchable.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.area)}, noch ${a.previous_qty} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span><span class="pill warn">${a.reserve_qty} im ${esc(a.from)}</span></div>`).join("")}</div>` : "") + `<div class="block">Nachbestellen<span>${low.length || ""}</span></div>` + (missed ? `<div class="err">Nicht alle Lagerorte konnten geladen werden. Die Liste ist unvollständig.</div>` : "") + (low.length ? `<div class="list">${low.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${a.reserve_qty ? "insgesamt" : esc(a.area) + ","} noch ${a.total} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span>${a.need ? `<b>${a.need} ${esc(a.unit)}</b>` : `<span class="pill bad">zu wenig</span>`}</div>`).join("")}</div><button class="btn sec" id="ocopy" style="margin-top:10px">${ic("copy")}<span>Bestellliste kopieren</span></button>` : missed ? "" : `<div class="empty">${ic("check")}<b>Nichts nachzubestellen</b>Bei der letzten Zählung lag kein Artikel${sheets.some(s => s?.reserve_area) ? " samt Vorrat" : ""} unter dem Mindestbestand.</div>`);
   const oc = document.getElementById("ocopy"); if (oc) oc.onclick = async () => {
-    const text = `Bestellliste ${T ? T.site.name : ""}, KW ${Number(O.week.split("-W")[1])}\n` + low.map(a => `- ${a.name}${a.pack_size ? ` (${a.pack_size})` : ""}: ${a.need ? `${a.need} ${a.unit}` : `Bestand ${a.previous_qty}, Minimum ${a.min_qty} ${a.unit}`}`).join("\n");
+    const text = `Bestellliste ${T ? T.site.name : ""}, KW ${Number(O.week.split("-W")[1])}\n` + low.map(a => `- ${a.name}${a.pack_size ? ` (${a.pack_size})` : ""}: ${a.need ? `${a.need} ${a.unit}` : `Bestand ${a.total}, Minimum ${a.min_qty} ${a.unit}`}`).join("\n");
     try { await navigator.clipboard.writeText(text); oc.lastChild.textContent = "Kopiert"; } catch { sheet(`<h2>Bestellliste</h2><textarea style="min-height:240px;margin-top:12px">${esc(text)}</textarea><button class="btn" id="cl" style="margin-top:12px">Schließen</button>`); document.getElementById("cl").onclick = closeSheet; }
   };
 }
@@ -628,40 +633,52 @@ function drawInventory(ctx) {
   state.nav++;
   const { S } = ctx;
   const save = () => localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com }));
-  const missing = S.articles.filter(a => ctx.qty[a.id] === null || ctx.qty[a.id] === undefined || ctx.qty[a.id] === "").length;
+  // Überlauf (Keller): nur zeigen, was dort liegt, zuletzt lag oder gerade hinzugefügt wurde
+  const spill = S.area.overflow, filled = a => ![null, undefined, ""].includes(ctx.qty[a.id]);
+  const shown = spill ? S.articles.filter(a => a.previous_qty || filled(a) && !(a.previous_qty === 0 && Number(ctx.qty[a.id]) === 0)) : S.articles, rest = spill ? S.articles.filter(a => !shown.includes(a)) : [];
+  const isLow = a => a.min_qty !== null && filled(a) && Number(ctx.qty[a.id]) + (a.reserve_qty || 0) < Number(a.min_qty);
+  const missing = shown.filter(a => ctx.qty[a.id] === null || ctx.qty[a.id] === undefined || ctx.qty[a.id] === "").length;
   let html = header(S.area.name, S.last ? `Letzte Zählung ${fmtDT(S.last.signed_at)} · ${S.last.signed_by_name}` : "Erste Zählung", true);
   if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt (Verwaltung → Artikel).</div>`;
-  else html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
+  else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd">Artikel hinzufügen</button>`;
+  if (S.articles.length && !(spill && shown.length < 8)) html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
   let cat = null;
-  for (const a of S.articles) {
-    if (a.category !== cat) { html += cat === null ? "" : `</div></section>`; cat = a.category; html += `<section><div class="block">${esc(cat)}</div><div class="group">`; }
+  for (const a of shown) {
+    const head = (a.place ? a.place + ": " : "") + a.category;
+    if (head !== cat) { html += cat === null ? "" : `</div></section>`; cat = head; html += `<section><div class="block">${esc(cat)}</div><div class="group">`; }
     const q = ctx.qty[a.id];
     const changed = a.previous_qty !== null && q !== null && q !== "" && Number(q) !== Number(a.previous_qty);
-    const low = a.min_qty !== null && q !== null && q !== "" && Number(q) < Number(a.min_qty);
-    html += `<div class="inv ${low ? "low" : changed ? "chg" : ""}" data-n="${esc((a.name + " " + a.category).toLowerCase())}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${a.previous_qty !== null ? ` · vorher ${a.previous_qty}` : ""}${a.min_qty !== null ? ` · min. ${a.min_qty}` : ""}</small>
+    const low = isLow(a);
+    html += `<div class="inv ${low ? "low" : changed ? "chg" : ""}" data-n="${esc((a.name + " " + a.category + " " + (a.place || "")).toLowerCase())}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${a.previous_qty !== null ? ` · vorher ${a.previous_qty}` : ""}${a.min_qty !== null ? ` · min. ${a.min_qty}` : ""}${a.reserve_qty ? ` · dazu ${a.reserve_qty} im ${esc(S.reserve_area)}` : ""}</small>
       ${low ? `<div class="tagline"><span class="pill bad">unter Mindestbestand</span></div>` : ""}
       ${changed || low ? `<input type="text" data-com="${a.id}" placeholder="Bemerkung" value="${esc(ctx.com[a.id] || "")}" >` : ""}</div>
       <div class="qty"><button data-dec="${a.id}" aria-label="weniger">−</button><input type="number" inputmode="decimal" min="0" data-q="${a.id}" value="${q === null || q === undefined ? "" : q}"><button data-inc="${a.id}" aria-label="mehr">+</button></div></div>`;
   }
   if (cat !== null) html += `</div></section>`;
-  html += `<div class="bottombar"><div class="in"><button class="btn" id="inv-sign" ${missing || !S.articles.length ? "disabled" : ""}>${missing ? `Noch ${missing} Mengen eintragen` : "Mit PIN unterschreiben"}</button></div></div>`;
+  html += `<div class="bottombar"><div class="in"><button class="btn" id="inv-sign" ${missing || !S.articles.length ? "disabled" : ""}>${missing ? `Noch ${missing} Mengen eintragen` : spill && !shown.length ? "Nichts hier, mit PIN bestätigen" : "Mit PIN unterschreiben"}</button></div></div>`;
   $app.innerHTML = html; document.body.classList.add("focus");
   document.getElementById("back").onclick = () => { save(); go("inventur"); };
   const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); };
   const is = document.getElementById("isearch"); if (is) is.oninput = () => { ctx.search = is.value; filter(); }; filter();
   const redraw = () => { save(); const y = scrollY; const f = document.activeElement?.dataset?.q; drawInventory(ctx); scrollTo(0, y); if (f) { const el = document.querySelector(`[data-q="${f}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
+  const add = document.getElementById("iadd"); if (add) add.onclick = () => {
+    sheet(`<h2>Artikel hinzufügen</h2><input type="search" id="as2" aria-label="Artikel suchen" placeholder="Artikel suchen" style="margin-top:12px"><div class="list" style="margin-top:12px">${rest.map(a => `<button class="rowbtn" data-put="${a.id}" data-n="${esc((a.name + " " + a.category).toLowerCase())}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.category)}</span></span></button>`).join("")}</div><button class="btn sec" id="cl" style="margin-top:12px">Schließen</button>`);
+    document.getElementById("cl").onclick = closeSheet;
+    document.getElementById("as2").oninput = e => { const w = e.target.value.trim().toLowerCase(); $sheet.querySelectorAll("[data-put]").forEach(x => { x.hidden = !x.dataset.n.includes(w); }); };
+    $sheet.querySelectorAll("[data-put]").forEach(x => { x.onclick = () => { ctx.qty[x.dataset.put] = 1; closeSheet(); redraw(); const el = document.querySelector(`[data-q="${x.dataset.put}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.select(); } }; });
+  };
   on("[data-dec]", "click", e => { const id = e.currentTarget.dataset.dec; ctx.qty[id] = Math.max(0, Number(ctx.qty[id] || 0) - 1); redraw(); });
   on("[data-inc]", "click", e => { const id = e.currentTarget.dataset.inc; ctx.qty[id] = Number(ctx.qty[id] || 0) + 1; redraw(); });
   on("[data-q]", "change", e => { const id = e.currentTarget.dataset.q; ctx.qty[id] = e.currentTarget.value === "" ? null : Math.max(0, Number(e.currentTarget.value)); redraw(); });
   on("[data-com]", "input", e => { ctx.com[e.currentTarget.dataset.com] = e.currentTarget.value; save(); });
   const b = document.getElementById("inv-sign"); if (b) b.onclick = async () => {
-    const diff = S.articles.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
-    const low = S.articles.filter(a => a.min_qty !== null && Number(ctx.qty[a.id]) < Number(a.min_qty)).length;
+    const diff = shown.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
+    const low = shown.filter(isLow).length;
     let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
-    pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${S.articles.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}`, staff,
+    pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${shown.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}`, staff,
       confirm: "Mit deiner PIN bestätigst du, dass du die Mengen selbst gezählt hast.",
       submit: async (staffId, pin) => {
-        const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: S.articles.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null })) } });
+        const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: shown.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null })) } });
         localStorage.removeItem(invDraftKey(S.area.id));
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
       } });
@@ -1158,7 +1175,7 @@ function drawAdmin() {
     for (const a of D.articles) {
       if (a.category !== cat) { html += cat === null ? "" : `</div>`; cat = a.category; html += `<div class="block">${esc(cat)}</div><div class="list">`; }
       const locs = D.article_locations.filter(l => l.article_id === a.id);
-      html += `<button class="rowbtn" data-art="${a.id}"><span style="flex:1"><b>${esc(a.name)}</b> <span class="sub">(${esc(a.unit)})</span><br><span class="sub">${locs.map(l => esc(areaName(l.storage_area_id)) + (l.min_qty !== null ? ` · min. ${l.min_qty}` : "")).join(" | ") || "keinem Lagerort zugeordnet"}${a.active ? "" : " · deaktiviert"}</span></span>${ic("go", "go")}</button>`;
+      html += `<button class="rowbtn" data-art="${a.id}"><span style="flex:1"><b>${esc(a.name)}</b> <span class="sub">(${esc(a.unit)})</span><br><span class="sub">${locs.map(l => esc(areaName(l.storage_area_id)) + (l.place ? `, ${esc(l.place)}` : "") + (l.min_qty !== null ? ` · min. ${l.min_qty}` : "")).join(" | ") || "keinem Lagerort zugeordnet"}${a.active ? "" : " · deaktiviert"}</span></span>${ic("go", "go")}</button>`;
     }
     if (cat !== null) html += `</div>`;
     if (!D.articles.length) html += `<p class="sub">Noch keine Artikel. Lege jeden Artikel einmal an und hake an, in welchen Lagerorten er gezählt wird.</p>`;
@@ -1255,13 +1272,14 @@ function articleSheet(a) {
     <div style="flex:1"><label class="f">Packungsgröße</label><input type="text" id="ap" value="${esc(a?.pack_size || "")}" placeholder="z. B. 100 Stk."></div></div>
     <label class="f">Lieferant (optional)</label><input type="text" id="as" value="${esc(a?.supplier || "")}">
     <label class="f">Wird gezählt in (Mindestbestand = ab hier nachbestellen)</label>
-    <table>${D.areas.filter(x => x.active).map(ar => { const l = mine.find(m => m.storage_area_id === ar.id);
-      return `<tr><td><label class="row"><input type="checkbox" data-la="${ar.id}" ${l ? "checked" : ""}> ${esc(siteName(ar.site_id))} – ${esc(ar.name)}</label></td><td><input type="number" inputmode="decimal" data-lmin="${ar.id}" placeholder="Min." value="${l?.min_qty ?? ""}" style="width:80px"></td><td><input type="number" inputmode="decimal" data-ltgt="${ar.id}" placeholder="Soll" value="${l?.target_qty ?? ""}" style="width:80px"></td></tr>`; }).join("")}</table>
+    <table>${D.areas.filter(x => x.active && (!x.overflow_of || mine.some(m => m.storage_area_id === x.id))).map(ar => { const l = mine.find(m => m.storage_area_id === ar.id);
+      return `<tr><td><label class="row"><input type="checkbox" data-la="${ar.id}" ${l ? "checked" : ""}> ${esc(siteName(ar.site_id))} – ${esc(ar.name)}</label><input type="text" data-lpl="${ar.id}" list="places" placeholder="Platz (optional)" value="${esc(l?.place || "")}" style="min-height:42px;margin-top:4px"></td><td><input type="number" inputmode="decimal" data-lmin="${ar.id}" placeholder="Min." value="${l?.min_qty ?? ""}" style="width:80px"></td><td><input type="number" inputmode="decimal" data-ltgt="${ar.id}" placeholder="Soll" value="${l?.target_qty ?? ""}" style="width:80px"></td></tr>`; }).join("")}</table><datalist id="places">${[...new Set(D.article_locations.map(l => l.place).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+    ${D.areas.some(x => x.active && x.overflow_of) ? `<p class="sub">Vorratslager wie der Keller stehen hier nicht. Dort lassen sich alle Artikel ihres Hauptorts zählen.</p>` : ""}
     ${a ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="aa" ${a.active ? "checked" : ""}> aktiv</label>` : ""}
     <button class="btn" id="asv" style="margin-top:14px">Speichern</button>${a ? "" : `<button class="btn sec" id="asn" style="margin-top:8px">Speichern und nächsten anlegen</button>`}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
   document.getElementById("cl").onclick = closeSheet;
   const submit = async (next) => {
-    const locations = [...$sheet.querySelectorAll("[data-la]")].filter(x => x.checked).map(x => ({ storage_area_id: x.dataset.la,
+    const locations = [...$sheet.querySelectorAll("[data-la]")].filter(x => x.checked).map(x => ({ storage_area_id: x.dataset.la, place: $sheet.querySelector(`[data-lpl="${x.dataset.la}"]`).value,
       min_qty: $sheet.querySelector(`[data-lmin="${x.dataset.la}"]`).value, target_qty: $sheet.querySelector(`[data-ltgt="${x.dataset.la}"]`).value }));
     if (!locations.length) return alertSheet("Bitte mindestens einen Lagerort anhaken.");
     try {
