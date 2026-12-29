@@ -227,6 +227,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .cols{display:block}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
 .chips button{min-height:40px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 13px;font-size:15px}
+.chips button:disabled:not(.on){opacity:.4}
 .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .reader{display:none}
 
@@ -302,8 +303,8 @@ async function api(action, payload = {}, { admin = false } = {}) {
 }
 async function raw(action, payload, headers) {
   let r;
-  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }) }); }
-  catch { throw new Error("Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."); }
+  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }), signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined }); }
+  catch (e) { throw new Error(e && e.name === "TimeoutError" ? "Das hat zu lange gedauert. Bitte aktualisieren und prüfen, ob der Eintrag da ist." : "Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || `Fehler ${r.status}`); e.status = r.status; throw e; }
   return j;
@@ -721,7 +722,7 @@ function drawPay(loading) {
   let html = `<div class="top"><div class="grow"><h1>Zahlungen</h1></div><button class="btn small sec" id="plock">${ic("lock")}Sperren</button></div>`;
   html += `<div class="daynav"><button class="icb" data-day="${shift(-1)}" aria-label="Vortag" ${D.date <= oldest ? "disabled" : ""}>${ic("back")}</button><b>${D.date === today ? "Heute, " + fmtDate(D.date).split(", ").pop() : fmtDate(D.date)}</b><button class="icb" data-day="${shift(1)}" aria-label="Folgetag" ${D.date >= today ? "disabled" : ""}>${ic("go")}</button><button class="icb ${loading ? "dreht" : ""}" id="prel" ${loading ? "disabled" : ""} aria-label="Aktualisieren" title="Aktualisieren">${ic("reload")}</button></div>`;
   if (!D.sumup.ok) html += `<div class="note">${esc(D.sumup.message)}</div>`;
-  if (!D.clinicminds.ok) html += `<div class="note">${esc(D.clinicminds.message)}</div>`;
+  if (D.clinicminds.message) html += `<div class="note">${esc(D.clinicminds.message)}</div>`;
   if (D.closing && !closed) html += `<div class="note">Der Tag wurde um ${fmtTime(D.closing.signed_at)} Uhr von ${esc(D.closing.signed_by_name)} abgeschlossen, danach hat sich etwas geändert. Bitte neu abschließen.</div>`;
   html += `<div class="cols"><div><div class="sum"><div class="lab">Eingenommen</div><div class="tot">${eur(D.totals.total)}</div><dl>${Object.keys(METHOD).filter(m => m === "bar" || m === "karte" || M[m] !== undefined).map(m => `<div><dt>${METHOD[m]}</dt><dd>${eur(M[m])}</dd></div>`).join("")}</dl></div>`;
   html += `<div class="block">SumUp-Zahlung zuordnen<span>${D.open.length ? `${D.open.length} offen` : ""}</span></div>`;
@@ -776,13 +777,16 @@ function visitSheet(a, prev) {
       }
       paySheet({ manual: true, method: h, amount: null, lines: [lineFrom(a, null)] });
     }, $sheet);
-    const save = async p => {
-      $sheet.querySelectorAll("button").forEach(b => b.disabled = true);
-      try { await payApi("pay_record", { payment: { date: D.date, source: "ohne", amount: 0, replaces_id: prev?.id, reason: prev ? "Angabe geändert" : null, ...p } }); closeSheet(); renderPay(); }
+    if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" });
+    const save = async (p, btn) => {
+      // Sofort sichtbar machen, dass der Tipp angekommen ist
+      $sheet.querySelectorAll("button").forEach(b => { b.disabled = true; b.classList.toggle("on", b === btn && !btn.classList.contains("btn")); });
+      btn.textContent = "Wird gespeichert …";
+      try { await payApi("pay_record", { payment: { date: D.date, source: "ohne", amount: 0, replaces_id: prev?.id, reason: prev ? "Angabe geändert" : null, ...p } }); if (!p.voided) a.recorded = true; closeSheet(); renderPay(); }
       catch (e) { if (e.status !== 440) draw(e.message); }
     };
-    on("[data-no]", "click", e => { const x = e.currentTarget.dataset.no; if (x === was) return closeSheet(); save({ lines: [{ appointment_key: a.key, practitioner_id: a.practitioner_id || prev?.lines[0].practitioner_id || null, treatment: x, kind: "ohne", amount: 0 }] }); }, $sheet);
-    const nv = document.getElementById("nv"); if (nv) nv.onclick = () => save({ voided: true, lines: [] });
+    on("[data-no]", "click", e => { const x = e.currentTarget.dataset.no; if (x === was) return closeSheet(); save({ lines: [{ appointment_key: a.key, practitioner_id: a.practitioner_id || prev?.lines[0].practitioner_id || null, treatment: x, kind: "ohne", amount: 0 }] }, e.currentTarget); }, $sheet);
+    const nv = document.getElementById("nv"); if (nv) nv.onclick = () => save({ voided: true, lines: [] }, nv);
   };
   draw();
 }
@@ -947,6 +951,7 @@ async function paySheet(c) {
     try {
       await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
       if (c.tx) D.open = D.open.filter(t => t.tx_id !== c.tx.tx_id || t.tx_type !== c.tx.tx_type); // sofort weg, Rest folgt vom Server
+      if (!voided) for (const l of lines) { const a = D.appointments.find(x => x.key === l.appointment_key); if (a) a.recorded = true; }
       closeSheet(); renderPay();
     } catch (e) { if (e.status !== 440) draw(e.message); }
   };
