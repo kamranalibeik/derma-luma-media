@@ -63,7 +63,7 @@ body.focus .tabs{display:none}
 .row>.btn.small,.rowbtn>.btn.small{flex:none}
 .btn:disabled{opacity:.4;cursor:default}
 .icb{width:44px;height:44px;border-radius:10px;border:0;background:var(--panel);display:grid;place-items:center;flex:none}
-.icb:disabled{opacity:.3}
+.icb:disabled{opacity:.3} .icb.dreht{opacity:1} .icb.dreht svg{animation:dreh .8s linear infinite}
 .link{background:none;border:0;padding:8px 0;color:var(--rose-dark);font-weight:500;font-size:15px}
 .seg{display:flex;background:var(--panel);border-radius:12px;padding:4px;gap:4px}
 .seg button{flex:1;min-height:40px;border:0;background:none;border-radius:9px;font-size:15px;font-weight:500;text-align:center;color:var(--muted);padding:0 12px;white-space:nowrap}
@@ -205,6 +205,12 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .sug{display:flex;align-items:center;gap:14px;width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 14px;margin-top:8px}
 .sug.best{background:var(--rose-soft);border-color:var(--rose)}
 .sug .h{font-weight:600;font-variant-numeric:tabular-nums}
+.picks{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.picks.all{max-height:300px;overflow:auto;margin-top:8px}
+.pick{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+.picks:not(.all)>.pick:last-child{border-bottom:0} .pick b{white-space:nowrap;font-weight:600} .pick.on{background:var(--rose-soft)}
+.pgr{position:sticky;top:0;background:var(--panel);padding:7px 12px;font-size:14px;font-weight:600;z-index:1}
+.pill{white-space:normal}
 .line{border:1px solid var(--line);border-radius:14px;padding:4px 14px 16px;margin-top:12px}
 .tagline{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 
@@ -353,7 +359,7 @@ function render() {
   if (state.tab === "zahlungen") return renderPay();
   if (state.tab === "inventur") return renderInventory();
   if (state.tab === "wissen") return renderKb();
-  if (state.tab === "admin") return renderAdmin();
+  if (state.tab === "admin") return renderAdmin(true);
 }
 function header(title, sub, back) {
   return `<div class="top">${back ? `<button class="back" id="back" aria-label="Zurück">${ic("back")}</button>` : ""}<div class="grow"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div>`;
@@ -412,8 +418,9 @@ async function renderToday() {
   const n = ++state.nav;
   if (state.today) drawToday(); else $app.innerHTML = header("Heute", "") + `<div class="spin">Lädt …</div>`;
   try {
-    const [t, inv, kb] = await Promise.all([api("today"), api("inventory_overview").catch(() => null), loadKb().catch(() => null)]);
-    state.today = t; state.inv = inv;
+    const extra = Promise.all([api("inventory_overview").then(x => { state.inv = x; }).catch(() => {}), loadKb().catch(() => {})]);
+    state.today = await api("today");
+    extra.then(() => { if (n === state.nav && !$sheet.innerHTML) drawToday(); });
   } catch (e) {
     if (e.status === 401) { LS.dev = null; return render(); }
     if (n !== state.nav) return;
@@ -569,12 +576,18 @@ async function showRun(id, admin, redo) {
 // ======================= Inventur =======================
 async function renderInventory() {
   const n = ++state.nav;
-  $app.innerHTML = header("Inventur", "") + `<div class="spin">Lädt …</div>`;
-  let O;
-  try { O = state.inv = await api("inventory_overview"); }
+  if (state.inv) drawInvOverview(); else $app.innerHTML = header("Inventur", "") + `<div class="spin">Lädt …</div>`;
+  try { state.inv = await api("inventory_overview"); }
   catch (e) { if (n === state.nav) $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
   if (n !== state.nav) return;
-  const T = state.today, act = O.areas.filter(a => a.article_count), c = act.filter(a => a.done_this_week).length;
+  drawInvOverview();
+  // Nachbestellen: alles, was bei der letzten Zählung unter dem Mindestbestand lag
+  const sheets = await Promise.all(state.inv.areas.filter(a => a.article_count && a.last).map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
+  state.sheets = sheets;
+  if (n === state.nav) drawOrder();
+}
+function drawInvOverview() {
+  const O = state.inv, T = state.today, act = O.areas.filter(a => a.article_count), c = act.filter(a => a.done_this_week).length;
   let html = header("Inventur", `${T ? T.site.name + ", " : ""}Kalenderwoche ${Number(O.week.split("-W")[1])}`) + `<div class="cols"><div>`;
   html += `<div class="block" style="margin-top:0">Zählen${act.length ? `<span>${c} von ${act.length} diese Woche</span>` : ""}</div>`;
   if (!O.areas.length) html += `<div class="empty">${ic("inventur")}<b>Noch keine Lagerorte</b>Ein Admin legt sie unter Verwaltung, Standorte an.</div>`;
@@ -582,9 +595,10 @@ async function renderInventory() {
     <p class="sub">Die Mengen sind mit dem letzten Stand vorausgefüllt. Du änderst nur, was abweicht.</p>`;
   $app.innerHTML = html + `</div><div id="order"></div></div>`;
   on("[data-area]", "click", e => openInventorySheet(e.currentTarget.dataset.area));
-  // Nachbestellen: alles, was bei der letzten Zählung unter dem Mindestbestand lag
-  const sheets = await Promise.all(act.filter(a => a.last).map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
-  if (n !== state.nav) return;
+  if (state.sheets) drawOrder();
+}
+function drawOrder() {
+  const sheets = state.sheets, T = state.today, O = state.inv;
   const low = sheets.filter(Boolean).flatMap(s => s.articles.filter(a => a.min_qty !== null && a.previous_qty !== null && a.previous_qty < Number(a.min_qty)).map(a => ({ ...a, area: s.area.name, need: a.target_qty !== null && Number(a.target_qty) > a.previous_qty ? Number(a.target_qty) - a.previous_qty : null })));
   const missed = sheets.includes(null);
   if (!sheets.length) return;
@@ -683,7 +697,8 @@ async function renderPay(msg) {
     };
     return;
   }
-  if (!pay.data) $app.innerHTML = header("Zahlungen", "") + `<div class="spin">Lädt SumUp und Clinicminds …</div>`;
+  loadPrices();
+  if (pay.data) drawPay(true); else $app.innerHTML = header("Zahlungen", "") + `<div class="spin">Lädt SumUp und Clinicminds …</div>`;
   try { const d = await payApi("pay_day", { date: pay.date }); if (n !== state.nav) return; pay.data = d; payTouch(d.minutes); }
   catch (e) {
     if (e.status === 440 || n !== state.nav) return;
@@ -692,13 +707,13 @@ async function renderPay(msg) {
   }
   drawPay();
 }
-function drawPay() {
+function drawPay(loading) {
   const D = pay.data, today = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
   const shift = n => new Date(new Date(D.date + "T12:00:00Z").getTime() + n * 86400000).toISOString().slice(0, 10);
   const oldest = new Date(new Date(today + "T12:00:00Z").getTime() - 7 * 86400000).toISOString().slice(0, 10);
   const appt = k => D.appointments.find(a => a.key === k), M = D.totals.methods, closed = D.closing && !D.closing.changed_since;
   let html = `<div class="top"><div class="grow"><h1>Zahlungen</h1></div><button class="btn small sec" id="plock">${ic("lock")}Sperren</button></div>`;
-  html += `<div class="daynav"><button class="icb" data-day="${shift(-1)}" aria-label="Vortag" ${D.date <= oldest ? "disabled" : ""}>${ic("back")}</button><b>${D.date === today ? "Heute, " + fmtDate(D.date).split(", ").pop() : fmtDate(D.date)}</b><button class="icb" data-day="${shift(1)}" aria-label="Folgetag" ${D.date >= today ? "disabled" : ""}>${ic("go")}</button><button class="icb" id="prel" aria-label="Aktualisieren" title="Aktualisieren">${ic("reload")}</button></div>`;
+  html += `<div class="daynav"><button class="icb" data-day="${shift(-1)}" aria-label="Vortag" ${D.date <= oldest ? "disabled" : ""}>${ic("back")}</button><b>${D.date === today ? "Heute, " + fmtDate(D.date).split(", ").pop() : fmtDate(D.date)}</b><button class="icb" data-day="${shift(1)}" aria-label="Folgetag" ${D.date >= today ? "disabled" : ""}>${ic("go")}</button><button class="icb ${loading ? "dreht" : ""}" id="prel" ${loading ? "disabled" : ""} aria-label="Aktualisieren" title="Aktualisieren">${ic("reload")}</button></div>`;
   if (!D.sumup.ok) html += `<div class="note">${esc(D.sumup.message)}</div>`;
   if (!D.clinicminds.ok) html += `<div class="note">${esc(D.clinicminds.message)}</div>`;
   if (D.closing && !closed) html += `<div class="note">Der Tag wurde um ${fmtTime(D.closing.signed_at)} Uhr von ${esc(D.closing.signed_by_name)} abgeschlossen, danach hat sich etwas geändert. Bitte neu abschließen.</div>`;
@@ -712,18 +727,23 @@ function drawPay() {
       ${s.map((a, k) => `<button class="sug ${k ? "" : "best"}" data-sug="${i}:${esc(a.key)}"><span class="h">${esc(a.start)}</span><span class="grow"><b>${esc(a.patient)}</b><br><span class="sub">${esc(a.service || "ohne Leistung")}, ${esc(a.practitioner_name || "ohne Behandler")}</span></span>${ic("go", "go")}</button>`).join("")}
       <button class="${s.length ? "link" : "btn sec"}" data-other="${i}" style="margin-top:${s.length ? 6 : 12}px">${s.length ? "Anderer Termin oder aufteilen" : "Zuordnen"}</button></div>`;
   }).join("");
-  html += `<button class="btn sec" id="pman" style="margin-top:14px">${ic("gift")}Gutschein oder Überweisung</button></div><div>`;
+  html += `<div class="block">Zahlung fehlt?</div><div class="list"><button class="rowbtn" id="pcash"><span class="grow"><b>Barzahlung</b><br><span class="sub">In SumUp auf „Bar“ kassieren, so geht es</span></span>${ic("go", "go")}</button><button class="rowbtn" id="pman"><span class="grow"><b>Gutschein oder Überweisung</b><br><span class="sub">Hier von Hand eintragen</span></span>${ic("go", "go")}</button></div></div><div>`;
   html += `<div class="block">Tagesabschluss</div>${closed ? `<div class="row" style="margin-bottom:12px"><span class="pill ok">Tag abgeschlossen</span><span class="sub">${esc(D.closing.signed_by_name)}, ${fmtTime(D.closing.signed_at)} Uhr</span></div>` : ""}<div class="card">${totalsTable(D.totals)}</div>
     <button class="btn ${closed ? "sec" : ""}" id="pclose" ${D.sumup.ok ? "" : "disabled"}>${D.closing ? "Tag neu abschließen" : "Tag abschließen"}</button>`;
-  html += `<div class="block">Zugeordnet<span>${D.payments.length}</span></div><div class="list">` + D.payments.map((p, i) => `<button class="rowbtn" data-pay="${i}"><span class="grow">${p.lines.map(l => { const a = appt(l.appointment_key); return `<b>${esc(a ? a.patient : PKIND[l.kind])}</b><br><span class="sub">${esc(l.treatment)}, ${esc(l.practitioner_name || "ohne Behandler")}${p.lines.length > 1 ? ", " + eur(l.amount) : ""}</span>`; }).join("<br>")}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(p.amount)}</b><br><span class="sub">${METHOD[p.method]}, ${fmtTime(p.occurred_at)}</span></span></button>`).join("") + `</div>${D.payments.length ? "" : `<p class="sub" style="margin:0">Noch nichts.</p>`}</div></div>`;
+  html += `<div class="block">Zugeordnet<span>${D.payments.length}</span></div><div class="list">` + D.payments.map((p, i) => `<button class="rowbtn" data-pay="${i}"><span class="grow">${p.lines.map(l => { const a = appt(l.appointment_key); return `<b>${esc(a ? a.patient : PKIND[l.kind])}</b><br><span class="sub">${esc(l.treatment)}, ${esc(l.practitioner_name || "ohne Behandler")}${p.lines.length > 1 ? ", " + eur(l.amount) : ""}</span>`; }).join("<br>")}${/^Preis: /.test(p.reason || "") ? `<br><span class="pill warn">${esc(p.reason.slice(7).split(" (")[0])}</span>` : ""}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(p.amount)}</b><br><span class="sub">${METHOD[p.method]}, ${fmtTime(p.occurred_at)}</span></span></button>`).join("") + `</div>${D.payments.length ? "" : `<p class="sub" style="margin:0">Noch nichts.</p>`}</div></div>`;
   $app.innerHTML = html;
   on("[data-day]", "click", e => { const d = e.currentTarget.dataset.day; pay.date = d === today ? null : d; pay.data = null; renderPay(); });
-  document.getElementById("prel").onclick = e => { e.currentTarget.disabled = true; renderPay(); };
+  document.getElementById("prel").onclick = () => renderPay();
   document.getElementById("plock").onclick = () => payLock();
   on("[data-sug]", "click", e => { const v = e.currentTarget.dataset.sug, n = v.indexOf(":"), t = D.open[Number(v.slice(0, n))]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(appt(v.slice(n + 1)), t.amount)] }); });
   on("[data-other]", "click", e => { const t = D.open[Number(e.currentTarget.dataset.other)]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(null, t.amount)] }); });
   on("[data-pay]", "click", e => { const p = D.payments[Number(e.currentTarget.dataset.pay)]; paySheet({ prev: p, amount: p.amount, method: p.method, lines: p.lines.map(l => ({ ...l, amount: centsIn(toCents(l.amount)) })) }); });
   document.getElementById("pman").onclick = () => paySheet({ manual: true, method: "gutschein", amount: null, lines: [lineFrom(null, null)] });
+  document.getElementById("pcash").onclick = () => {
+    sheet(`<h2>Bar kassieren</h2><div class="md"><ul><li>SumUp-App öffnen und den Betrag eingeben.</li><li>Als Zahlungsart <b>Bar</b> wählen.</li><li>Eingeben, wie viel du bekommen hast. SumUp zeigt das Wechselgeld.</li><li>Hier aktualisieren. Die Zahlung erscheint unter „Wer hat bezahlt?“ und du tippst den Termin an.</li></ul></div>
+      <p class="sub small">Bargeld wird nicht hier eingetippt, weil die Kasse SumUp ist. So stimmen Kasse und Tagesabschluss überein.</p><button class="btn" id="cu">Jetzt aktualisieren</button><button class="btn sec" id="cl" style="margin-top:8px">Schließen</button>`);
+    document.getElementById("cl").onclick = closeSheet; document.getElementById("cu").onclick = () => { closeSheet(); renderPay(); };
+  };
   document.getElementById("pclose").onclick = closeDaySheet;
 }
 function totalsTable(T) {
@@ -732,11 +752,63 @@ function totalsTable(T) {
   const row = (n, m, t, b) => `<tr${b ? ' style="font-weight:600"' : ""}><td>${esc(n)}</td>${ms.map(k => `<td class="n">${m[k] === undefined ? "–" : num(m[k])}</td>`).join("")}<td class="n">${num(t)}</td></tr>`;
   return `<div style="overflow-x:auto"><table><tr><th>Euro</th>${ms.map(m => `<th class="n">${METHOD[m]}</th>`).join("")}<th class="n">Summe</th></tr>${T.people.map(p => row(p.name, p.methods, p.total)).join("")}${row("Gesamt", T.methods, T.total, true)}</table></div>`;
 }
-function lineFrom(a, amount) {
-  return { appointment_key: a?.key || null, practitioner_id: a?.practitioner_id || null, treatment: a?.service || "", kind: "behandlung", amount: amount === null ? "" : centsIn(toCents(amount)) };
+// ---------- Preisliste (preise.json, erzeugt aus der Preisquelle der Website) ----------
+let PL = null;
+async function loadPrices() { if (!PL) PL = await fetch("preise.json").then(r => r.ok ? r.json() : null).catch(() => null); return PL; }
+const allItems = () => PL ? PL.gruppen.flatMap(g => g.items) : [];
+// Leistungsname in Clinicminds → Gruppe der Preisliste. Spezielles zuerst.
+const CMAP = [[/nefertiti/i,"nefertiti-lift"],[/skinbotox|glass/i,"skinbotox"],[/masseter|knirsch/i,"masseter-botox"],[/schwitz|hyperhid/i,"hyperhidrose"],[/barbie/i,"barbie-botox"],[/migr/i,"migraene-botox"],[/botox/i,"botox"],[/marionett/i,"marionettenfalten"],[/lippen/i,"lippen-unterspritzung"],[/nasolab/i,"nasolabialfalte"],[/nase/i,"nasenkorrektur-ohne-op"],[/jawline/i,"jawline-filler"],[/kinn/i,"kinnaufbau"],[/wange/i,"wangenaufbau"],[/hylase|aufl.sen/i,"hyaluronidase"],[/contour/i,"contour-lift"],[/julain|jul.in/i,"julaine"],[/juvelook/i,"juvelook"],[/sculptra.*(body|po)/i,"sculptra-body"],[/sculptra/i,"sculptra"],[/harmonyca/i,"harmonyca"],[/radiesse/i,"radiesse"],[/structura/i,"profhilo-structura"],[/profhilo/i,"profhilo"],[/polynuk|lachs/i,"polynukleotide"],[/nctf|unterlid|augenring/i,"skinbooster-unterlider"],[/skinbooster/i,"skinbooster"],[/fett/i,"fett-weg-spritze"],[/peeling/i,"chemisches-peeling"],[/needling|dermapen/i,"microneedling"]];
+const groupOf = service => { const m = service && CMAP.find(([re]) => re.test(service)); return m && PL ? PL.gruppen.find(g => g.slug === m[1]) : null; };
+const SEP = "; ";
+// Gespeicherter Text ↔ Auswahl: bekannte Namen werden Häkchen, der Rest bleibt freier Text.
+function splitTreatment(text) {
+  const parts = String(text || "").split(SEP).filter(Boolean), items = [], rest = [];
+  for (const x of parts) { const i = allItems().find(i => i.n === x); i ? items.push(i) : rest.push(x); }
+  return { items, treatment: rest.join(SEP) };
 }
-function paySheet(c) {
+const fullTreatment = l => [...l.items.map(i => i.n), (l.treatment || "").trim()].filter(Boolean).join(SEP);
+function suggest(service, cents) {
+  if (!PL) return [];
+  const g = groupOf(service), fit = i => Math.round(i.p * 100) === cents;
+  const own = g ? [...g.items].sort((a, b) => fit(b) - fit(a)) : [];
+  return own.length ? own.slice(0, 5) : allItems().filter(fit).slice(0, 5);
+}
+// Preischeck je Anteil: null = nicht prüfbar
+function priceCheck(l, cents) {
+  if (!l.items.length || !(cents > 0) || (l.treatment || "").trim()) return null;
+  const list = l.items.reduce((s, i) => s + Math.round(i.p * 100), 0), diff = cents - list, open = l.items.some(i => i.ab);
+  return { list, diff, ok: diff === 0 || (open && diff > 0), open };
+}
+function lineFrom(a, amount) {
+  const c = amount === null ? 0 : toCents(amount), fit = a ? suggest(a.service, c).filter(i => groupOf(a.service) && Math.round(i.p * 100) === c) : [];
+  return { appointment_key: a?.key || null, service: a?.service || "", practitioner_id: a?.practitioner_id || null, items: fit.length === 1 ? fit : [], treatment: "", kind: "behandlung", amount: amount === null ? "" : centsIn(c) };
+}
+const WHY_LESS = ["Aktion oder Rabatt", "Beratung angerechnet", "Anzahlung oder Teilzahlung", "Rest mit Gutschein bezahlt"], WHY_MORE = ["Trinkgeld", "Mehr Menge gebraucht"];
+async function paySheet(c) {
   const D = pay.data;
+  if (!PL) await loadPrices();
+  for (const l of c.lines) {
+    const a = D.appointments.find(x => x.key === l.appointment_key);
+    l.service = l.service || a?.service || "";
+    if (!l.items) Object.assign(l, splitTreatment(l.treatment));
+    else if (a && !l.items.length && !l.treatment) l.items = lineFrom(a, c.lines.length === 1 ? c.amount : l.amount).items;
+  }
+  if (c.prev) { const m = /^Preis: ([^(]+) \(/.exec(c.prev.reason || ""); if (m) c.why = m[1]; }
+  const centsOf = l => c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0;
+  const checks = () => c.lines.map(l => l.kind === "gutschein_verkauf" ? null : priceCheck(l, centsOf(l)));
+  const checkHtml = (l, k) => !k ? (l.items.length || l.treatment ? `<span class="pill">Kein Preischeck möglich</span>` : "")
+    : k.ok ? `<span class="pill ok">${k.diff ? `Passt, Preisliste ab ${eur(k.list / 100)}` : `Passt zur Preisliste`}</span>`
+    : `<span class="pill warn">${eur(Math.abs(k.diff) / 100)} ${k.diff < 0 ? "weniger" : "mehr"} als Preisliste (${k.open ? "ab " : ""}${eur(k.list / 100)})</span>`;
+  const itemRow = (l, i, it) => `<label class="pick ${l.items.includes(it) ? "on" : ""}"><input type="checkbox" data-it="${i}:${allItems().indexOf(it)}" ${l.items.includes(it) ? "checked" : ""}><span class="grow">${esc(it.n)}</span><b>${it.ab ? "ab " : ""}${it.p} €</b></label>`;
+  const picker = (l, i) => {
+    if (l.kind === "gutschein_verkauf" || l.kind === "produkt" || !PL) return `<label class="f">${l.kind === "produkt" ? "Welches Produkt?" : l.kind === "gutschein_verkauf" ? "Gutschein für" : "Was wurde gemacht?"}</label><input type="text" data-f="${i}:treatment" value="${esc(l.treatment)}">`;
+    const sug = suggest(l.service, centsOf(l)), top = [...l.items, ...sug.filter(x => !l.items.includes(x))];
+    if (l.more === undefined && !top.length && !l.treatment) l.more = true; // nichts Passendes: Liste gleich zeigen
+    return `<label class="f">Was wurde gemacht?${l.service ? ` Gebucht: ${esc(l.service)}` : ""}</label>${top.length ? `<div class="picks">${top.map(x => itemRow(l, i, x)).join("")}</div>` : ""}
+      <button class="link" data-more="${i}">${l.more ? "Liste schließen" : top.length ? "Andere oder weitere Behandlung" : "Behandlung auswählen"}</button>
+      ${l.more ? `<div class="search">${ic("search")}<input type="search" data-pq="${i}" placeholder="Behandlung suchen" aria-label="Behandlung suchen" value="${esc(l.q || "")}"></div><div class="picks all" data-list="${i}">${PL.gruppen.map(g => `<div data-g>${`<div class="pgr">${esc(g.name)}</div>`}${g.items.map(x => `<div data-n="${esc((g.name + " " + x.n).toLowerCase())}">${itemRow(l, i, x)}</div>`).join("")}</div>`).join("")}</div>
+      <label class="f">Nicht in der Liste? Hier eintragen</label><input type="text" data-f="${i}:treatment" value="${esc(l.treatment)}">` : l.treatment ? `<div class="sub">Zusätzlich: ${esc(l.treatment)}</div>` : ""}`;
+  };
   const draw = err => {
     const y = $sheet.querySelector(".sheet")?.scrollTop || 0;
     sheet(`<h2>${c.prev ? "Zuordnung ändern" : c.manual ? "Ohne SumUp eintragen" : "Zahlung zuordnen"}</h2>
@@ -745,11 +817,12 @@ function paySheet(c) {
       ${c.lines.map((l, i) => `<div class="line">
         <label class="f">Termin</label><select data-f="${i}:appointment_key"><option value="">Kein Termin</option>${l.appointment_key && !D.appointments.some(a => a.key === l.appointment_key) ? `<option value="${esc(l.appointment_key)}" selected>Bisheriger Termin</option>` : ""}${D.appointments.map(a => `<option value="${esc(a.key)}" ${l.appointment_key === a.key ? "selected" : ""}>${esc(a.start)} ${esc(a.patient)} · ${esc(a.service || "")}${a.taken ? " (schon bezahlt)" : ""}</option>`).join("")}</select>
         <label class="f">Behandler</label><select data-f="${i}:practitioner_id"><option value="">Bitte wählen</option>${D.practitioners.map(p => `<option value="${p.id}" ${Number(l.practitioner_id) === p.id ? "selected" : ""}>${esc(p.name)}${p.today ? " (heute da)" : ""}</option>`).join("")}</select>
-        <label class="f">Was wurde wirklich gemacht?</label><input type="text" data-f="${i}:treatment" value="${esc(l.treatment)}">
         <label class="f">Art</label><select data-f="${i}:kind">${Object.entries(PKIND).map(([k, n]) => `<option value="${k}" ${l.kind === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        ${picker(l, i)}<div data-chk="${i}" style="margin-top:8px"></div>
         ${c.lines.length > 1 ? `<div class="row"><div style="flex:1"><label class="f">Anteil in Euro</label><input type="text" inputmode="decimal" data-f="${i}:amount" value="${esc(l.amount)}"></div><button class="link" data-del="${i}" style="margin-top:30px">Entfernen</button></div>` : ""}</div>`).join("")}
       <button class="link" id="padd" style="margin-top:12px">Betrag aufteilen (weitere Person oder Leistung)</button>
       <div class="note" id="prest" style="margin-top:10px" hidden></div>
+      <div id="pwhy"></div>
       ${c.prev ? `<label class="f">Warum änderst du das? (Pflicht)</label><input type="text" id="pr" value="${esc(c.reason || "")}">` : ""}
       ${err ? `<div class="err">${esc(err)}</div>` : ""}
       <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Zuordnung aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
@@ -759,16 +832,35 @@ function paySheet(c) {
       const rest = (toCents(c.amount) || 0) - c.lines.reduce((s, l) => s + (toCents(l.amount) || 0), 0), el = document.getElementById("prest");
       el.hidden = c.lines.length < 2 || !rest; el.textContent = rest * (toCents(c.amount) || 1) > 0 ? `Noch ${eur(rest / 100)} zu verteilen.` : `${eur(Math.abs(rest) / 100)} zu viel verteilt.`;
     };
-    showRest();
+    const showCheck = () => {
+      const ks = checks(); ks.forEach((k, i) => { const el = $sheet.querySelector(`[data-chk="${i}"]`); if (el) el.innerHTML = checkHtml(c.lines[i], k); });
+      const bad = ks.find(k => k && !k.ok), el = document.getElementById("pwhy"), key = bad ? (bad.diff < 0 ? "less" : "more") : "";
+      if (el.dataset.k === key) return; el.dataset.k = key;
+      const list = key === "less" ? WHY_LESS : WHY_MORE;
+      if (key && c.why && !list.includes(c.why) && [...WHY_LESS, ...WHY_MORE].includes(c.why)) c.why = "";
+      const drawWhy = () => {
+        el.innerHTML = !key ? "" : `<label class="f">Warum weicht der Preis ab? (Pflicht)</label><div class="chips" style="margin:0 0 8px">${list.map(x => `<button data-w="${x}" class="${c.why === x ? "on" : ""}">${x}</button>`).join("")}</div><input type="text" id="pw" placeholder="Anderer Grund" value="${esc(list.includes(c.why) ? "" : c.why || "")}">`;
+        on("[data-w]", "click", e => { c.why = e.currentTarget.dataset.w; drawWhy(); }, el);
+        const pw = document.getElementById("pw"); if (pw) pw.oninput = () => { c.why = pw.value; el.querySelectorAll(".on").forEach(x => x.classList.remove("on")); };
+      };
+      drawWhy();
+    };
+    showRest(); showCheck();
+    on("[data-it]", "change", e => { const [i, n] = e.currentTarget.dataset.it.split(":").map(Number), l = c.lines[i], it = allItems()[n]; l.items = l.items.includes(it) ? l.items.filter(x => x !== it) : [...l.items, it]; draw(); }, $sheet);
+    on("[data-more]", "click", e => { const l = c.lines[Number(e.currentTarget.dataset.more)]; l.more = !l.more; draw(); }, $sheet);
+    const filterList = i => { const w = (c.lines[i].q || "").trim().toLowerCase(), box = $sheet.querySelector(`[data-list="${i}"]`); box.querySelectorAll("[data-n]").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); box.querySelectorAll("[data-g]").forEach(x => { x.hidden = !x.querySelector("[data-n]:not([hidden])"); }); };
+    on("[data-pq]", "input", e => { const i = Number(e.currentTarget.dataset.pq); c.lines[i].q = e.currentTarget.value; filterList(i); }, $sheet);
+    c.lines.forEach((l, i) => { if (l.more && l.q) filterList(i); });
     on("[data-f]", "change", e => {
       const v = e.currentTarget.dataset.f, n = v.indexOf(":"), l = c.lines[Number(v.slice(0, n))], f = v.slice(n + 1);
       l[f] = e.currentTarget.value || null;
-      if (f === "appointment_key") { const a = D.appointments.find(x => x.key === l[f]); if (a) { l.practitioner_id = a.practitioner_id; l.treatment = a.service || l.treatment; } draw(); }
+      if (f === "appointment_key") { const a = D.appointments.find(x => x.key === l[f]); l.service = a?.service || ""; if (a) { l.practitioner_id = a.practitioner_id; if (!l.items.length && !l.treatment) l.items = lineFrom(a, centsOf(l) / 100).items; } draw(); }
+      if (f === "kind") { if (l.kind === "produkt" || l.kind === "gutschein_verkauf") l.items = []; if (l.kind === "gutschein_verkauf" && !l.treatment) l.treatment = "Gutschein"; draw(); }
     }, $sheet);
-    on("[data-f]", "input", e => { const v = e.currentTarget.dataset.f, n = v.indexOf(":"); if (e.currentTarget.tagName === "INPUT") c.lines[Number(v.slice(0, n))][v.slice(n + 1)] = e.currentTarget.value; showRest(); }, $sheet);
+    on("[data-f]", "input", e => { const v = e.currentTarget.dataset.f, n = v.indexOf(":"); if (e.currentTarget.tagName === "INPUT") c.lines[Number(v.slice(0, n))][v.slice(n + 1)] = e.currentTarget.value; showRest(); showCheck(); }, $sheet);
     on("[data-del]", "click", e => { c.lines.splice(Number(e.currentTarget.dataset.del), 1); if (c.lines.length === 1 && toCents(c.amount)) c.lines[0].amount = centsIn(toCents(c.amount)); draw(); }, $sheet);
     const pm = document.getElementById("pm"); if (pm) pm.onchange = () => { c.method = pm.value; };
-    const pa = document.getElementById("pa"); if (pa) pa.oninput = () => { c.amount = pa.value; showRest(); };
+    const pa = document.getElementById("pa"); if (pa) pa.oninput = () => { c.amount = pa.value; showRest(); showCheck(); };
     const pr = document.getElementById("pr"); if (pr) pr.oninput = () => { c.reason = pr.value; };
     document.getElementById("padd").onclick = () => { if (c.lines.length === 1 && c.manual) c.lines[0].amount = c.amount ?? ""; const s = c.lines.reduce((x, l) => x + (toCents(l.amount) || 0), 0); c.lines.push(lineFrom(null, ((toCents(c.amount) || 0) - s) / 100)); draw(); };
     document.getElementById("cl").onclick = closeSheet;
@@ -778,11 +870,16 @@ function paySheet(c) {
   const save = async voided => {
     if (c.prev && (c.reason || "").trim().length < 3) return draw("Bitte kurz begründen, warum du das änderst.");
     if (c.manual && !(toCents(c.amount) > 0)) return draw("Bitte einen Betrag eintragen.");
-    const amount = toCents(c.amount) / 100;
-    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: l.treatment || "", kind: l.kind, amount: c.lines.length === 1 ? amount : toCents(l.amount) / 100 }));
-    $sheet.querySelectorAll("button").forEach(b => b.disabled = true);
+    const amount = toCents(c.amount) / 100, bad = voided ? null : checks().find(k => k && !k.ok);
+    if (!voided && c.lines.some(l => !fullTreatment(l))) return draw("Bitte auswählen, was gemacht wurde.");
+    if (!voided && c.lines.some(l => fullTreatment(l).length > 200)) return draw("Das ist zu viel für einen Eintrag. Bitte den Betrag aufteilen.");
+    if (bad && (c.why || "").trim().length < 3) return draw("Der Betrag passt nicht zur Preisliste. Bitte den Grund antippen.");
+    const why = bad ? `Preis: ${c.why.trim().replace(/[()]/g, "")} (Liste ${eur(bad.list / 100)}, bezahlt ${eur((bad.list + bad.diff) / 100)})` : "";
+    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind, amount: c.lines.length === 1 ? amount : toCents(l.amount) / 100 }));
+    $sheet.querySelectorAll("button").forEach(b => b.disabled = true); $sheet.querySelector("#psave").textContent = "Wird gespeichert …";
     try {
-      await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? c.method : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: c.reason || null, voided, lines } });
+      await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? c.method : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
+      if (c.tx) D.open = D.open.filter(t => t.tx_id !== c.tx.tx_id || t.tx_type !== c.tx.tx_type); // sofort weg, Rest folgt vom Server
       closeSheet(); renderPay();
     } catch (e) { if (e.status !== 440) draw(e.message); }
   };
@@ -896,13 +993,15 @@ function attention(D) {
   return out.sort((a, b) => b.bad - a.bad);
 }
 
-async function renderAdmin() {
+async function renderAdmin(fromTab) {
   const n = ++state.nav;
+  if (!adm.data) adm.dirty = false;
   if (!LS.admin) return renderAdminLogin();
-  if (!adm.data) $app.innerHTML = header("Verwaltung", "") + `<div class="spin">Lädt …</div>`;
+  if (adm.data) { if (fromTab === true) drawAdmin(); } else $app.innerHTML = header("Verwaltung", "") + `<div class="spin">Lädt …</div>`;
   try { adm.data = await api("admin_overview", {}, { admin: true }); }
   catch (e) { if (n !== state.nav) return; if (e.status === 401 || e.status === 403 || /anmelden/i.test(e.message)) { LS.admin = null; return renderAdminLogin(e.message); } $app.innerHTML = header("Verwaltung", "") + `<div class="err">${esc(e.message)}</div>`; return; }
-  if (n === state.nav) drawAdmin();
+  // Hat jemand seit dem Öffnen schon getippt, bleibt die Eingabe stehen.
+  if (n === state.nav && !(fromTab === true && adm.dirty)) drawAdmin();
 }
 function renderAdminLogin(err) {
   setTabs();
@@ -916,7 +1015,9 @@ function renderAdminLogin(err) {
     catch (e) { renderAdminLogin(e.message); }
   };
 }
+$app.addEventListener("input", () => { adm.dirty = true; });
 function drawAdmin() {
+  adm.dirty = false;
   setTabs();
   const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"]];
   let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
