@@ -209,6 +209,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .picks.all{max-height:300px;overflow:auto;margin-top:8px}
 .pick{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
 .picks:not(.all)>.pick:last-child{border-bottom:0} .pick b{white-space:nowrap;font-weight:600} .pick.on{background:var(--rose-soft)}
+.rowbtn>.h{font-weight:600;min-width:46px;font-variant-numeric:tabular-nums}
+.tl{margin-bottom:14px}.tlh{display:flex;gap:12px;padding:10px 16px;background:var(--panel);font-weight:600}
 .pgr{position:sticky;top:0;background:var(--panel);padding:7px 12px;font-size:14px;font-weight:600;z-index:1}
 .pill{white-space:normal}
 .line{border:1px solid var(--line);border-radius:14px;padding:4px 14px 16px;margin-top:12px}
@@ -453,8 +455,8 @@ function drawToday() {
   };
   const steps = [check("open")];
   const P = pay.unlock && pay.data && !pay.date ? pay.data : null;
-  steps.push({ id: "pay", title: "Zahlungen zuordnen", attr: `data-tabgo="zahlungen"`, done: !!(P && P.closing && !P.closing.changed_since), part: !!(P && P.open.length),
-    sub: !P ? "Laufend über den Tag, abends Tag abschließen" : P.closing && !P.closing.changed_since ? `Tag abgeschlossen von ${P.closing.signed_by_name}` : P.open.length ? `${P.open.length} noch ohne Patient` : "Alles zugeordnet, Tag noch nicht abgeschlossen" });
+  steps.push({ id: "pay", title: "Tagesliste führen", attr: `data-tabgo="zahlungen"`, done: !!(P && P.closing && !P.closing.changed_since), part: !!(P && P.open.length),
+    sub: !P ? "Jeden Termin mit Zahlung eintragen, abends abschließen" : P.closing && !P.closing.changed_since ? `Tag abgeschlossen von ${P.closing.signed_by_name}` : P.open.length ? `${P.open.length} noch ohne Patient` : P.missing ? `${P.missing} ${P.missing === 1 ? "Termin" : "Termine"} noch ohne Eintrag` : "Alles eingetragen, Tag noch nicht abgeschlossen" });
   if (I && I.areas.length) {
     const act = I.areas.filter(a => a.article_count), c = act.filter(a => a.done_this_week).length;
     if (act.length) steps.push({ id: "inv", title: "Inventur der Woche", attr: `data-tabgo="inventur"`, done: c === act.length, part: c > 0 && c < act.length, sub: `${c} von ${act.length} Lagerorten gezählt`,
@@ -670,9 +672,10 @@ function drawInventory(ctx) {
 const pay = { unlock: null, until: 0, timer: null, date: null, data: null };
 // Bar läuft bis zur Umstellung über die normale Registrierkasse. Auf true stellen, sobald bar in SumUp kassiert wird.
 const CASH_IN_SUMUP = false;
-const cashHere = D => CASH_IN_SUMUP || Number(D.cash_expected) !== 0;
-const METHOD = { bar:"Bar", karte:"Karte", online:"Online", gutschein:"Gutschein", ueberweisung:"Überweisung" };
+const METHOD = { bar:"Bar", karte:"Karte", online:"Online", gutschein:"Gutschein", ueberweisung:"Überweisung", ohne:"Ohne Zahlung" };
 const PKIND = { behandlung:"Behandlung", beratung:"Beratung", paket:"Paket", produkt:"Produkt", gutschein_verkauf:"Gutschein-Verkauf" };
+// Termine ohne Zahlung: der Grund steht in der Tagesliste, damit niemand fehlt.
+const NOPAY = ["Nicht erschienen", "Kontrolle, kostenfrei", "Mit anderem Termin bezahlt", "Schon bezahlt (Paket, Anzahlung)", "Zahlt später"];
 const eur = v => Number(v || 0).toLocaleString("de-DE", { style:"currency", currency:"EUR" });
 const toCents = v => Math.round(Number(String(v ?? "").trim().replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) * 100);
 const centsIn = c => (c / 100).toFixed(2).replace(".", ",");
@@ -692,7 +695,7 @@ async function renderPay(msg) {
   const n = ++state.nav;
   if (!pay.unlock) {
     $app.innerHTML = header("Zahlungen", "") + `${msg ? `<div class="note">${esc(msg)}</div>` : ""}<div class="next" style="margin-top:0;max-width:560px"><div style="color:#E3BFB2;margin-bottom:12px">${ic("lock")}</div><h2>Mit deiner PIN öffnen</h2><p>Hier stehen Patientennamen. Nach 10 Minuten Pause sperrt sich die Seite von selbst.</p><button class="btn" id="pu">PIN eingeben</button></div>
-      <div style="max-width:560px"><div class="block">So läuft es</div><div class="list">${[["In SumUp kassieren", CASH_IN_SUMUP ? "Bar und Karte immer über SumUp" : "Kartenzahlungen. Bar läuft vorerst über die normale Kasse"], ["Hier den Termin antippen", "Patient und Behandlung kommen aus Clinicminds"], ["Abends den Tag abschließen", CASH_IN_SUMUP ? "Bargeld zählen und mit PIN unterschreiben" : "Summen prüfen und mit PIN unterschreiben"]].map(x => `<div class="rowbtn"><span><b>${x[0]}</b><br><span class="sub">${x[1]}</span></span></div>`).join("")}</div></div>`;
+      <div style="max-width:560px"><div class="block">So läuft es</div><div class="list">${[["Kassieren wie gewohnt", CASH_IN_SUMUP ? "Bar und Karte über SumUp" : "Karte über SumUp, bar über die normale Kasse"], ["Hier jeden Termin abhaken", "Bar, Karte, Gutschein oder ohne Zahlung. Das ersetzt die Papierliste"], ["Abends den Tag abschließen", "Bargeld vergleichen und mit PIN unterschreiben"]].map(x => `<div class="rowbtn"><span><b>${x[0]}</b><br><span class="sub">${x[1]}</span></span></div>`).join("")}</div></div>`;
     document.getElementById("pu").onclick = async () => {
       let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
       pinSheet({ title: "Zahlungen öffnen", sub: "Deine Zuordnungen werden unter deinem Namen gespeichert.", staff,
@@ -714,15 +717,15 @@ function drawPay(loading) {
   const D = pay.data, today = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
   const shift = n => new Date(new Date(D.date + "T12:00:00Z").getTime() + n * 86400000).toISOString().slice(0, 10);
   const oldest = new Date(new Date(today + "T12:00:00Z").getTime() - 7 * 86400000).toISOString().slice(0, 10);
-  const appt = k => D.appointments.find(a => a.key === k), M = D.totals.methods, closed = D.closing && !D.closing.changed_since;
+  const appt = k => D.appointments.find(a => a.key === k), todo = D.appointments.filter(a => !a.recorded), M = D.totals.methods, closed = D.closing && !D.closing.changed_since;
   let html = `<div class="top"><div class="grow"><h1>Zahlungen</h1></div><button class="btn small sec" id="plock">${ic("lock")}Sperren</button></div>`;
   html += `<div class="daynav"><button class="icb" data-day="${shift(-1)}" aria-label="Vortag" ${D.date <= oldest ? "disabled" : ""}>${ic("back")}</button><b>${D.date === today ? "Heute, " + fmtDate(D.date).split(", ").pop() : fmtDate(D.date)}</b><button class="icb" data-day="${shift(1)}" aria-label="Folgetag" ${D.date >= today ? "disabled" : ""}>${ic("go")}</button><button class="icb ${loading ? "dreht" : ""}" id="prel" ${loading ? "disabled" : ""} aria-label="Aktualisieren" title="Aktualisieren">${ic("reload")}</button></div>`;
   if (!D.sumup.ok) html += `<div class="note">${esc(D.sumup.message)}</div>`;
   if (!D.clinicminds.ok) html += `<div class="note">${esc(D.clinicminds.message)}</div>`;
   if (D.closing && !closed) html += `<div class="note">Der Tag wurde um ${fmtTime(D.closing.signed_at)} Uhr von ${esc(D.closing.signed_by_name)} abgeschlossen, danach hat sich etwas geändert. Bitte neu abschließen.</div>`;
-  html += `<div class="cols"><div><div class="sum"><div class="lab">Zugeordnet</div><div class="tot">${eur(D.totals.total)}</div><dl>${Object.keys(METHOD).filter(m => m === "bar" ? CASH_IN_SUMUP || Number(M[m]) : m === "karte" || M[m] !== undefined).map(m => `<div><dt>${METHOD[m]}</dt><dd>${eur(M[m])}</dd></div>`).join("")}</dl></div>`;
-  html += `<div class="block">Wer hat bezahlt?<span>${D.open.length ? `${D.open.length} offen` : ""}</span></div>`;
-  if (!D.open.length) html += `<div class="empty">${ic("check")}<b>${D.sumup.ok ? "Alles zugeordnet" : "Keine offenen Zahlungen bekannt"}</b>${D.sumup.ok ? "Neue SumUp-Zahlungen erscheinen nach dem Aktualisieren." : "SumUp ist gerade nicht erreichbar."}</div>`;
+  html += `<div class="cols"><div><div class="sum"><div class="lab">Eingenommen</div><div class="tot">${eur(D.totals.total)}</div><dl>${Object.keys(METHOD).filter(m => m === "bar" || m === "karte" || M[m] !== undefined).map(m => `<div><dt>${METHOD[m]}</dt><dd>${eur(M[m])}</dd></div>`).join("")}</dl></div>`;
+  html += `<div class="block">SumUp-Zahlung zuordnen<span>${D.open.length ? `${D.open.length} offen` : ""}</span></div>`;
+  if (!D.open.length) html += `<p class="sub" style="margin:0">${D.sumup.ok ? "Alles zugeordnet. Neue Kartenzahlungen erscheinen nach dem Aktualisieren." : "SumUp ist gerade nicht erreichbar."}</p>`;
   html += D.open.map((t, i) => {
     const s = t.suggestions.map(appt).filter(Boolean);
     return `<div class="card payopen" data-tx="${esc(t.tx_id)}"><div class="row between"><span class="amt">${eur(t.amount)}</span><span class="sub">${METHOD[t.method]}, ${fmtTime(t.occurred_at)} Uhr</span></div>
@@ -730,31 +733,61 @@ function drawPay(loading) {
       ${s.map((a, k) => `<button class="sug ${k ? "" : "best"}" data-sug="${i}:${esc(a.key)}"><span class="h">${esc(a.start)}</span><span class="grow"><b>${esc(a.patient)}</b><br><span class="sub">${esc(a.service || "ohne Leistung")}, ${esc(a.practitioner_name || "ohne Behandler")}</span></span>${ic("go", "go")}</button>`).join("")}
       <button class="${s.length ? "link" : "btn sec"}" data-other="${i}" style="margin-top:${s.length ? 6 : 12}px">${s.length ? "Anderer Termin oder aufteilen" : "Zuordnen"}</button></div>`;
   }).join("");
-  html += `<div class="block">Zahlung fehlt?</div><div class="list"><button class="rowbtn" id="pcash"><span class="grow"><b>Barzahlung</b><br><span class="sub">${CASH_IN_SUMUP ? "In SumUp auf „Bar“ kassieren, so geht es" : "Vorerst über eure normale Kasse"}</span></span>${ic("go", "go")}</button><button class="rowbtn" id="pman"><span class="grow"><b>Gutschein oder Überweisung</b><br><span class="sub">Hier von Hand eintragen</span></span>${ic("go", "go")}</button></div></div><div>`;
+  html += `<div class="block">Noch einzutragen<span>${todo.length ? `${todo.length} von ${D.appointments.length} Terminen` : ""}</span></div>`;
+  html += todo.length ? `<div class="list">${todo.map(a => `<button class="rowbtn" data-todo="${esc(a.key)}"><span class="h">${esc(a.start)}</span><span class="grow"><b>${esc(a.patient)}</b><br><span class="sub">${esc(a.service || "ohne Leistung")}, ${esc(a.practitioner_name || "ohne Behandler")}</span></span>${ic("go", "go")}</button>`).join("")}</div>`
+    : D.clinicminds.ok ? `<div class="empty">${ic("check")}<b>${D.appointments.length ? "Alle Termine eingetragen" : "Keine Termine an diesem Tag"}</b></div>` : "";
+  html += `<button class="btn sec" id="pman" style="margin-top:12px">Zahlung ohne Termin eintragen</button></div><div>`;
+  // Tagesliste wie auf Papier: je Behandler:in, mit Summe
+  const rows = D.payments.flatMap((p, i) => p.lines.map(l => ({ p, i, l, a: appt(l.appointment_key) }))), groups = new Map();
+  for (const x of rows) { const k = x.l.practitioner_name || x.a?.practitioner_name || "Ohne Behandler"; groups.set(k, [...(groups.get(k) || []), x]); }
+  const when = x => x.a?.start || fmtTime(x.p.occurred_at);
+  html += `<div class="block">Tagesliste<span>${rows.length || ""}</span></div>` + ([...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([n, xs]) => `<div class="list tl"><div class="tlh"><span class="grow">${esc(n)}</span><span>${eur(xs.reduce((s, x) => s + toCents(x.l.amount), 0) / 100)}</span></div>${xs.sort((a, b) => when(a).localeCompare(when(b))).map(({ p, i, l, a }) => p.source === "ohne"
+    ? `<button class="rowbtn" data-pay="${i}"><span class="h">${esc(when({ p, a }))}</span><span class="grow"><b>${esc(a ? a.patient : "Termin")}</b><br><span class="sub">${esc(a?.service || "")}</span><br><span class="pill">${esc(l.treatment)}</span></span></button>`
+    : `<button class="rowbtn" data-pay="${i}"><span class="h">${esc(when({ p, a }))}</span><span class="grow"><b>${esc(a ? a.patient : l.appointment_key ? "Termin" : PKIND[l.kind])}</b><br><span class="sub">${esc(l.treatment)}</span>${/^Preis: /.test(p.reason || "") ? `<br><span class="pill warn">${esc(p.reason.slice(7).split(" (")[0])}</span>` : ""}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(l.amount)}</b><br><span class="sub">${METHOD[p.method]}</span></span></button>`).join("")}</div>`).join("") || `<p class="sub" style="margin:0">Noch nichts eingetragen.</p>`);
   html += `<div class="block">Tagesabschluss</div>${closed ? `<div class="row" style="margin-bottom:12px"><span class="pill ok">Tag abgeschlossen</span><span class="sub">${esc(D.closing.signed_by_name)}, ${fmtTime(D.closing.signed_at)} Uhr</span></div>` : ""}<div class="card">${totalsTable(D.totals)}</div>
-    <button class="btn ${closed ? "sec" : ""}" id="pclose" ${D.sumup.ok ? "" : "disabled"}>${D.closing ? "Tag neu abschließen" : "Tag abschließen"}</button>`;
-  html += `<div class="block">Zugeordnet<span>${D.payments.length}</span></div><div class="list">` + D.payments.map((p, i) => `<button class="rowbtn" data-pay="${i}"><span class="grow">${p.lines.map(l => { const a = appt(l.appointment_key); return `<b>${esc(a ? a.patient : PKIND[l.kind])}</b><br><span class="sub">${esc(l.treatment)}, ${esc(l.practitioner_name || "ohne Behandler")}${p.lines.length > 1 ? ", " + eur(l.amount) : ""}</span>`; }).join("<br>")}${/^Preis: /.test(p.reason || "") ? `<br><span class="pill warn">${esc(p.reason.slice(7).split(" (")[0])}</span>` : ""}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(p.amount)}</b><br><span class="sub">${METHOD[p.method]}, ${fmtTime(p.occurred_at)}</span></span></button>`).join("") + `</div>${D.payments.length ? "" : `<p class="sub" style="margin:0">Noch nichts.</p>`}</div></div>`;
+    <button class="btn ${closed ? "sec" : ""}" id="pclose" ${D.sumup.ok ? "" : "disabled"}>${D.closing ? "Tag neu abschließen" : "Tag abschließen"}</button></div></div>`;
   $app.innerHTML = html;
   on("[data-day]", "click", e => { const d = e.currentTarget.dataset.day; pay.date = d === today ? null : d; pay.data = null; renderPay(); });
   document.getElementById("prel").onclick = () => renderPay();
   document.getElementById("plock").onclick = () => payLock();
   on("[data-sug]", "click", e => { const v = e.currentTarget.dataset.sug, n = v.indexOf(":"), t = D.open[Number(v.slice(0, n))]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(appt(v.slice(n + 1)), t.amount)] }); });
   on("[data-other]", "click", e => { const t = D.open[Number(e.currentTarget.dataset.other)]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(null, t.amount)] }); });
-  on("[data-pay]", "click", e => { const p = D.payments[Number(e.currentTarget.dataset.pay)]; paySheet({ prev: p, amount: p.amount, method: p.method, lines: p.lines.map(l => ({ ...l, amount: centsIn(toCents(l.amount)) })) }); });
-  document.getElementById("pman").onclick = () => paySheet({ manual: true, method: "gutschein", amount: null, lines: [lineFrom(null, null)] });
-  document.getElementById("pcash").onclick = () => {
-    if (!CASH_IN_SUMUP) {
-      sheet(`<h2>Barzahlung</h2><div class="md"><ul><li>Bar wie gewohnt über die <b>normale Kasse</b> kassieren.</li><li>Hier nichts eintragen. Barzahlungen fehlen deshalb vorerst in den Summen dieser Seite.</li><li>Sobald bar über SumUp läuft, erscheinen Barzahlungen hier von selbst.</li></ul></div><button class="btn sec" id="cl">Schließen</button>`);
-      document.getElementById("cl").onclick = closeSheet; return;
-    }
-    sheet(`<h2>Bar kassieren</h2><div class="md"><ul><li>SumUp-App öffnen und den Betrag eingeben.</li><li>Als Zahlungsart <b>Bar</b> wählen.</li><li>Eingeben, wie viel du bekommen hast. SumUp zeigt das Wechselgeld.</li><li>Hier aktualisieren. Die Zahlung erscheint unter „Wer hat bezahlt?“ und du tippst den Termin an.</li></ul></div>
-      <p class="sub small">Bargeld wird nicht hier eingetippt, weil die Kasse SumUp ist. So stimmen Kasse und Tagesabschluss überein.</p><button class="btn" id="cu">Jetzt aktualisieren</button><button class="btn sec" id="cl" style="margin-top:8px">Schließen</button>`);
-    document.getElementById("cl").onclick = closeSheet; document.getElementById("cu").onclick = () => { closeSheet(); renderPay(); };
-  };
+  on("[data-pay]", "click", e => { const p = D.payments[Number(e.currentTarget.dataset.pay)]; if (p.source === "ohne") return visitSheet(appt(p.lines[0].appointment_key) || { key: p.lines[0].appointment_key, patient: "Termin", start: "", service: "" }, p); paySheet({ prev: p, amount: p.amount, method: p.method, lines: p.lines.map(l => ({ ...l, amount: centsIn(toCents(l.amount)) })) }); });
+  on("[data-todo]", "click", e => visitSheet(appt(e.currentTarget.dataset.todo)));
+  document.getElementById("pman").onclick = () => paySheet({ manual: true, method: CASH_IN_SUMUP ? "gutschein" : "bar", amount: null, lines: [lineFrom(null, null)] });
   document.getElementById("pclose").onclick = closeDaySheet;
 }
+// Ein Termin: wie wurde bezahlt, oder warum nicht? prev = bisheriger Eintrag „ohne Zahlung“
+function visitSheet(a, prev) {
+  const D = pay.data, cards = D.open.filter(t => t.amount > 0), was = prev?.lines[0].treatment;
+  const pick = (id, t, s) => `<button class="rowbtn" data-how="${id}"><span class="grow"><b>${t}</b>${s ? `<br><span class="sub">${s}</span>` : ""}</span>${ic("go", "go")}</button>`;
+  const draw = err => {
+    sheet(`<h2>${esc(a.patient)}</h2><p class="sub">${[a.start && `${a.start} Uhr`, a.service, a.practitioner_name].filter(Boolean).map(esc).join(", ")}</p>
+      <div class="block">Bezahlt mit</div><div class="list">${pick("bar", "Bar", CASH_IN_SUMUP ? "In SumUp auf „Bar“ kassieren" : "In der normalen Kasse kassiert, hier eintragen")}${cards.map((t, i) => pick(`tx${i}`, `${METHOD[t.method]} ${eur(t.amount)}`, `SumUp, ${fmtTime(t.occurred_at)} Uhr`)).join("")}${cards.length ? "" : pick("karte", "Karte", "Kommt automatisch aus SumUp")}${pick("gutschein", "Gutschein")}${pick("ueberweisung", "Überweisung")}</div>
+      <div class="block">Heute keine Zahlung</div><div class="chips" style="margin:0">${NOPAY.map(x => `<button data-no="${esc(x)}" class="${x === was ? "on" : ""}">${esc(x)}</button>`).join("")}</div>
+      ${err ? `<div class="err">${esc(err)}</div>` : ""}${prev ? `<button class="btn sec" id="nv" style="margin-top:16px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:${prev ? 8 : 16}px">Schließen</button>`);
+    document.getElementById("cl").onclick = closeSheet;
+    on("[data-how]", "click", e => {
+      const h = e.currentTarget.dataset.how;
+      if (h.startsWith("tx")) { const t = cards[Number(h.slice(2))]; return paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(a, t.amount)] }); }
+      if (h === "karte" || (h === "bar" && CASH_IN_SUMUP)) {
+        sheet(`<h2>${h === "bar" ? "Bar" : "Karte"}</h2><div class="md"><ul><li>In SumUp kassieren${h === "bar" ? ", Zahlungsart <b>Bar</b>" : ""}.</li><li>Hier aktualisieren. Die Zahlung erscheint dann oben, du tippst nur noch den Termin an.</li></ul></div><button class="btn" id="cu">Jetzt aktualisieren</button><button class="btn sec" id="cl" style="margin-top:8px">Zurück</button>`);
+        document.getElementById("cl").onclick = () => draw(); document.getElementById("cu").onclick = () => { closeSheet(); renderPay(); }; return;
+      }
+      paySheet({ manual: true, method: h, amount: null, lines: [lineFrom(a, null)] });
+    }, $sheet);
+    const save = async p => {
+      $sheet.querySelectorAll("button").forEach(b => b.disabled = true);
+      try { await payApi("pay_record", { payment: { date: D.date, source: "ohne", amount: 0, replaces_id: prev?.id, reason: prev ? "Angabe geändert" : null, ...p } }); closeSheet(); renderPay(); }
+      catch (e) { if (e.status !== 440) draw(e.message); }
+    };
+    on("[data-no]", "click", e => { const x = e.currentTarget.dataset.no; if (x === was) return closeSheet(); save({ lines: [{ appointment_key: a.key, practitioner_id: a.practitioner_id || prev?.lines[0].practitioner_id || null, treatment: x, kind: "ohne", amount: 0 }] }); }, $sheet);
+    const nv = document.getElementById("nv"); if (nv) nv.onclick = () => save({ voided: true, lines: [] });
+  };
+  draw();
+}
 function totalsTable(T) {
-  const ms = Object.keys(METHOD).filter(m => m === "bar" ? CASH_IN_SUMUP || Number(T.methods[m]) : m === "karte" || T.methods[m] !== undefined);
+  const ms = Object.keys(METHOD).filter(m => m === "bar" || m === "karte" || T.methods[m] !== undefined);
   const num = v => Number(v).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const row = (n, m, t, b) => `<tr${b ? ' style="font-weight:600"' : ""}><td>${esc(n)}</td>${ms.map(k => `<td class="n">${m[k] === undefined ? "–" : num(m[k])}</td>`).join("")}<td class="n">${num(t)}</td></tr>`;
   return `<div style="overflow-x:auto"><table><tr><th>Euro</th>${ms.map(m => `<th class="n">${METHOD[m]}</th>`).join("")}<th class="n">Summe</th></tr>${T.people.map(p => row(p.name, p.methods, p.total)).join("")}${row("Gesamt", T.methods, T.total, true)}</table></div>`;
@@ -812,8 +845,11 @@ async function paySheet(c) {
     if (!l.items) { Object.assign(l, splitTreatment(l.treatment)); if (l.kind === "behandlung" && fullTreatment(l) === "Beratung ohne Behandlung") setConsult(l); }
     else if (a && !l.items.length && !l.treatment) { const n = lineFrom(a, c.lines.length === 1 ? c.amount : l.amount); l.items = n.items; l.kind = n.kind; }
   }
+  // Von Hand Eingetragenes: Betrag bleibt änderbar, Rückzahlungen werden positiv getippt.
+  const man = !!c.manual || (!!c.prev && c.prev.source !== "sumup"), sign = () => c.refund ? -1 : 1;
+  if (c.prev && man) { c.refund = c.amount < 0; c.amount = centsIn(Math.abs(toCents(c.amount))); for (const l of c.lines) l.amount = centsIn(Math.abs(toCents(l.amount))); }
   if (c.prev) { const m = /^Preis: ([^(]+) \(/.exec(c.prev.reason || ""); if (m) c.why = m[1]; }
-  const centsOf = l => c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0;
+  const centsOf = l => sign() * (c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0);
   const checks = () => c.lines.map(l => l.kind === "gutschein_verkauf" ? null : priceCheck(l, centsOf(l)));
   const checkHtml = (l, k) => !k ? (l.items.length || l.treatment ? `<span class="pill">Kein Preischeck möglich</span>` : "")
     : k.web && k.diff ? `<span class="pill">Nicht auf der Preisliste, Website ${k.open ? "ab " : ""}${eur(k.list / 100)}</span>`
@@ -832,8 +868,8 @@ async function paySheet(c) {
   };
   const draw = err => {
     const y = $sheet.querySelector(".sheet")?.scrollTop || 0;
-    sheet(`<h2>${c.prev ? "Zuordnung ändern" : c.manual ? "Ohne SumUp eintragen" : "Zahlung zuordnen"}</h2>
-      ${c.manual ? `<label class="f">Art</label><select id="pm"><option value="gutschein" ${c.method === "gutschein" ? "selected" : ""}>Gutschein eingelöst</option><option value="ueberweisung" ${c.method === "ueberweisung" ? "selected" : ""}>Überweisung</option></select><label class="f">Betrag in Euro</label><input type="text" inputmode="decimal" id="pa" value="${esc(c.amount ?? "")}">`
+    sheet(`<h2>${c.prev ? "Eintrag ändern" : c.manual ? "Zahlung eintragen" : "Zahlung zuordnen"}</h2>
+      ${man ? `${c.manual ? `<label class="f">Bezahlt mit</label><div class="chips" style="margin:0">${[...(CASH_IN_SUMUP ? [] : ["bar"]), "gutschein", "ueberweisung"].map(m => `<button data-pm="${m}" class="${c.method === m ? "on" : ""}" aria-pressed="${c.method === m}">${METHOD[m]}</button>`).join("")}</div>` : `<p style="margin:6px 0"><span class="pill">${METHOD[c.method]}</span></p>`}<label class="f">Betrag in Euro</label><input type="text" inputmode="decimal" id="pa" placeholder="0,00" value="${esc(c.amount ?? "")}">${c.method === "bar" ? `<label class="pick ${c.refund ? "on" : ""}" style="margin-top:8px"><input type="checkbox" id="pref" ${c.refund ? "checked" : ""}><span class="grow">Rückzahlung aus der Kasse</span></label>${c.manual ? `<p class="sub" style="margin:8px 0 0">Kassieren und Beleg wie immer in der normalen Kasse. Hier nur eintragen.</p>` : ""}` : ""}`
         : `<p class="amt" style="margin:6px 0">${eur(c.amount)} <span class="pill">${METHOD[c.method]}</span></p>`}
       ${c.lines.map((l, i) => `<div class="line">
         <label class="f">Termin</label><select data-f="${i}:appointment_key"><option value="">Kein Termin</option>${l.appointment_key && !D.appointments.some(a => a.key === l.appointment_key) ? `<option value="${esc(l.appointment_key)}" selected>Bisheriger Termin</option>` : ""}${D.appointments.map(a => `<option value="${esc(a.key)}" ${l.appointment_key === a.key ? "selected" : ""}>${esc(a.start)} ${esc(a.patient)} · ${esc(a.service || "")}${a.taken ? " (schon bezahlt)" : ""}</option>`).join("")}</select>
@@ -846,7 +882,7 @@ async function paySheet(c) {
       <div id="pwhy"></div>
       ${c.prev ? `<label class="f">Warum änderst du das? (Pflicht)</label><input type="text" id="pr" value="${esc(c.reason || "")}">` : ""}
       ${err ? `<div class="err">${esc(err)}</div>` : ""}
-      <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Zuordnung aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+      <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
     if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" }); else $sheet.querySelector(".sheet").scrollTop = y;
     // Nur den Hinweis ändern, nicht neu zeichnen – sonst geht der Tipp auf „Speichern“ verloren.
     const showRest = () => {
@@ -867,7 +903,7 @@ async function paySheet(c) {
       drawWhy();
     };
     showRest(); showCheck();
-    on("[data-it]", "change", e => { const [i, n] = e.currentTarget.dataset.it.split(":").map(Number), l = c.lines[i], it = allItems()[n]; l.items = l.items.includes(it) ? l.items.filter(x => x !== it) : [...l.items, it]; draw(); }, $sheet);
+    on("[data-it]", "change", e => { const [i, n] = e.currentTarget.dataset.it.split(":").map(Number), l = c.lines[i], it = allItems()[n]; l.items = l.items.includes(it) ? l.items.filter(x => x !== it) : [...l.items, it]; if (man && c.lines.length === 1 && (!String(c.amount ?? "").trim() || c.auto)) { c.auto = true; c.amount = l.items.length ? centsIn(l.items.reduce((x, y) => x + Math.round(y.p * 100), 0)) : ""; } draw(); }, $sheet);
     on("[data-kd]", "click", e => {
       const [i, k] = e.currentTarget.dataset.kd.split(":"), l = c.lines[Number(i)]; if (l.kind === k) return;
       if (l.kind === "beratung") { l.items = []; l.treatment = ""; }
@@ -889,26 +925,27 @@ async function paySheet(c) {
     }, $sheet);
     on("[data-f]", "input", e => { const v = e.currentTarget.dataset.f, n = v.indexOf(":"); if (e.currentTarget.tagName === "INPUT") c.lines[Number(v.slice(0, n))][v.slice(n + 1)] = e.currentTarget.value; showRest(); showCheck(); }, $sheet);
     on("[data-del]", "click", e => { c.lines.splice(Number(e.currentTarget.dataset.del), 1); if (c.lines.length === 1 && toCents(c.amount)) c.lines[0].amount = centsIn(toCents(c.amount)); draw(); }, $sheet);
-    const pm = document.getElementById("pm"); if (pm) pm.onchange = () => { c.method = pm.value; };
-    const pa = document.getElementById("pa"); if (pa) pa.oninput = () => { c.amount = pa.value; showRest(); showCheck(); };
+    on("[data-pm]", "click", e => { c.method = e.currentTarget.dataset.pm; if (c.method !== "bar") c.refund = false; draw(); }, $sheet);
+    const pf = document.getElementById("pref"); if (pf) pf.onchange = () => { c.refund = pf.checked; draw(); };
+    const pa = document.getElementById("pa"); if (pa) pa.oninput = () => { c.amount = pa.value; c.auto = false; showRest(); showCheck(); };
     const pr = document.getElementById("pr"); if (pr) pr.oninput = () => { c.reason = pr.value; };
-    document.getElementById("padd").onclick = () => { if (c.lines.length === 1 && c.manual) c.lines[0].amount = c.amount ?? ""; const s = c.lines.reduce((x, l) => x + (toCents(l.amount) || 0), 0); c.lines.push(lineFrom(null, ((toCents(c.amount) || 0) - s) / 100)); draw(); };
+    document.getElementById("padd").onclick = () => { if (c.lines.length === 1 && man) c.lines[0].amount = c.amount ?? ""; const s = c.lines.reduce((x, l) => x + (toCents(l.amount) || 0), 0); c.lines.push(lineFrom(null, ((toCents(c.amount) || 0) - s) / 100)); draw(); };
     document.getElementById("cl").onclick = closeSheet;
     document.getElementById("psave").onclick = () => save(false);
     const pv = document.getElementById("pvoid"); if (pv) pv.onclick = () => save(true);
   };
   const save = async voided => {
     if (c.prev && (c.reason || "").trim().length < 3) return draw("Bitte kurz begründen, warum du das änderst.");
-    if (c.manual && !(toCents(c.amount) > 0)) return draw("Bitte einen Betrag eintragen.");
-    const amount = toCents(c.amount) / 100, bad = voided ? null : checks().find(k => k && !k.ok);
+    if (man && !voided && !(toCents(c.amount) > 0)) return draw("Bitte einen Betrag eintragen.");
+    const amount = sign() * toCents(c.amount) / 100, bad = voided ? null : checks().find(k => k && !k.ok);
     if (!voided && c.lines.some(l => !fullTreatment(l))) return draw("Bitte auswählen, was gemacht wurde.");
     if (!voided && c.lines.some(l => fullTreatment(l).length > 200)) return draw("Das ist zu viel für einen Eintrag. Bitte den Betrag aufteilen.");
     if (bad && (c.why || "").trim().length < 3) return draw("Der Betrag passt nicht zur Preisliste. Bitte den Grund antippen.");
     const why = bad ? `Preis: ${c.why.trim().replace(/[()]/g, "")} (Liste ${eur(bad.list / 100)}, bezahlt ${eur((bad.list + bad.diff) / 100)})` : "";
-    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind === "beratung" ? "behandlung" : l.kind, amount: c.lines.length === 1 ? amount : toCents(l.amount) / 100 }));
+    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind === "beratung" ? "behandlung" : l.kind, amount: c.lines.length === 1 ? amount : sign() * toCents(l.amount) / 100 }));
     $sheet.querySelectorAll("button").forEach(b => b.disabled = true); $sheet.querySelector("#psave").textContent = "Wird gespeichert …";
     try {
-      await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? c.method : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
+      await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
       if (c.tx) D.open = D.open.filter(t => t.tx_id !== c.tx.tx_id || t.tx_type !== c.tx.tx_type); // sofort weg, Rest folgt vom Server
       closeSheet(); renderPay();
     } catch (e) { if (e.status !== 440) draw(e.message); }
@@ -916,14 +953,15 @@ async function paySheet(c) {
   draw();
 }
 function closeDaySheet() {
-  const D = pay.data, cash = cashHere(D), s = { cash: cash ? "" : "0", note: "" };
+  const D = pay.data, miss = D.appointments.filter(a => !a.recorded).length, s = { cash: "", note: "" };
   const draw = err => {
     sheet(`<h2>Tag abschließen</h2><p class="sub">${fmtDate(D.date)}</p><div class="card">${totalsTable(D.totals)}</div>
       ${D.open.length ? `<div class="note">${D.open.length} Zahlung(en) sind noch nicht zugeordnet. Bitte erst zuordnen oder unten begründen.</div>` : ""}
-      ${cash ? `<p>Bar laut SumUp: <b>${eur(D.cash_expected)}</b></p>` : `<div class="note">Bargeld ist hier nicht dabei. Die normale Kasse bitte wie gewohnt zählen und abschließen.</div>`}
-      <div ${cash ? "" : "hidden"}><label class="f">Bargeld gezählt, ohne Wechselgeld</label><input type="text" inputmode="decimal" id="cc" value="${esc(s.cash)}" placeholder="0,00">
-      <p style="margin:8px 0"><span class="pill" id="cd" hidden></span></p></div>
-      <label class="f">Bemerkung (Pflicht bei ${cash ? "Differenz oder " : ""}offenen Zahlungen)</label><textarea id="cn">${esc(s.note)}</textarea>
+      ${miss ? `<div class="note">${miss} ${miss === 1 ? "Termin hat" : "Termine haben"} noch keinen Eintrag. Bitte erst eintragen oder unten begründen.</div>` : ""}${D.clinicminds.ok ? "" : `<div class="note">Clinicminds antwortet gerade nicht. Ob alle Termine eingetragen sind, ist deshalb nicht geprüft.</div>`}
+      <p>Bar laut Tagesliste: <b>${eur(D.cash_expected)}</b></p>
+      <label class="f">Bargeld gezählt, ohne Wechselgeld</label><input type="text" inputmode="decimal" id="cc" value="${esc(s.cash)}" placeholder="0,00">
+      <p style="margin:8px 0"><span class="pill" id="cd" hidden></span></p>
+      <label class="f">Bemerkung (Pflicht, wenn etwas abweicht oder fehlt)</label><textarea id="cn">${esc(s.note)}</textarea>
       ${err ? `<div class="err">${esc(err)}</div>` : ""}
       <button class="btn" id="cs" style="margin-top:12px">Unterschreiben</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
     const cc = document.getElementById("cc"), cn = document.getElementById("cn");
@@ -936,13 +974,13 @@ function closeDaySheet() {
     document.getElementById("cs").onclick = async () => {
       if (s.cash.trim() === "" || Number.isNaN(toCents(s.cash))) return draw("Bitte das gezählte Bargeld eintragen, bei keinem Bargeld 0.");
       const d = toCents(s.cash) - toCents(D.cash_expected);
-      if ((d || D.open.length) && s.note.trim().length < 5) return draw("Bitte die Abweichung oder die offenen Zahlungen kurz begründen.");
+      if ((d || D.open.length || miss) && s.note.trim().length < 5) return draw("Bitte kurz begründen, was abweicht oder noch offen ist.");
       let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
-      pinSheet({ title: "Tagesabschluss unterschreiben", sub: `${eur(D.totals.total)} gesamt${cash ? ` · ${eur(toCents(s.cash) / 100)} bar gezählt` : ", ohne Bargeld"}`, staff,
-        confirm: cash ? "Mit deiner PIN bestätigst du, dass du das Bargeld selbst gezählt hast." : "Mit deiner PIN bestätigst du, dass du die Zahlungen des Tages geprüft hast.",
+      pinSheet({ title: "Tagesabschluss unterschreiben", sub: `${eur(D.totals.total)} gesamt · ${eur(toCents(s.cash) / 100)} bar gezählt`, staff,
+        confirm: "Mit deiner PIN bestätigst du, dass die Tagesliste stimmt und du das Bargeld selbst gezählt hast.",
         submit: async (staffId, pin) => {
-          const r = await api("pay_close", { closing: { date: D.date, staff_id: staffId, pin, cash_counted: toCents(s.cash) / 100, note: s.note || null, expected_total: D.totals.total, expected_open: D.open.length } });
-          doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.cash_difference ? ` · Differenz ${eur(r.cash_difference)}, Kamran sieht das in der Verwaltung.` : cash ? " · Kasse stimmt" : ""}`, "zahlungen");
+          const r = await api("pay_close", { closing: { date: D.date, staff_id: staffId, pin, cash_counted: toCents(s.cash) / 100, note: s.note || null, expected_total: D.totals.total, expected_open: D.open.length, expected_missing: D.clinicminds.ok ? miss : null } });
+          doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.cash_difference ? ` · Differenz ${eur(r.cash_difference)}, Kamran sieht das in der Verwaltung.` : " · Kasse stimmt"}`, "zahlungen");
         } });
     };
   };
@@ -998,6 +1036,7 @@ function attention(D) {
   const live = (rows, key) => { const old = new Set(rows.map(r => r[key]).filter(Boolean)); return rows.filter(r => !old.has(r.id)); };
   for (const c of live(D.closings || [], "replaces_id").filter(c => c.business_date >= from)) {
     if (Number(c.cash_difference)) add(true, `Kassendifferenz ${eur(c.cash_difference)}`, `${name(c.site_id)}, ${fmtDate(c.business_date)}, ${c.signed_by_name}`, "abschluesse", `data-clo="${c.id}"`);
+    else if (c.missing_count) add(false, `${c.missing_count} Termin(e) ohne Eintrag in der Tagesliste`, `${name(c.site_id)}, ${fmtDate(c.business_date)}`, "abschluesse", `data-clo="${c.id}"`);
     else if (c.open_count) add(false, `${c.open_count} Zahlung(en) ohne Zuordnung`, `${name(c.site_id)}, ${fmtDate(c.business_date)}`, "abschluesse", `data-clo="${c.id}"`);
   }
   for (const r of live(D.runs, "corrects_run_id").filter(r => r.business_date >= from && r.not_done_count)) add(false, `${r.not_done_count} Punkt(e) nicht erledigt`, `${r.template_name}, ${name(r.site_id)}, ${fmtDate(r.business_date)}, ${r.signed_by_name}`, "protokoll", `data-run="${r.id}"`);
@@ -1065,7 +1104,7 @@ function drawAdmin() {
   }
   if (adm.view === "abschluesse") {
     html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
-    html += (D.closings || []).filter(c => !adm.site || c.site_id === adm.site).map(c => `<button class="rowbtn" data-clo="${c.id}"><span style="flex:1"><b>${fmtDate(c.business_date)}</b> · ${eur(c.total_amount)}<br><span class="sub">${siteName(c.site_id)} · ${fmtDT(c.signed_at)} · ${esc(c.signed_by_name)}${c.replaces_id ? " · Korrektur" : ""}</span></span>${Number(c.cash_difference) ? `<span class="pill bad">${eur(c.cash_difference)}</span>` : c.open_count ? `<span class="pill warn">${c.open_count} offen</span>` : `<span class="pill ok">ok</span>`}</button>`).join("") || `<p class="sub">Noch keine Tagesabschlüsse.</p>`;
+    html += (D.closings || []).filter(c => !adm.site || c.site_id === adm.site).map(c => `<button class="rowbtn" data-clo="${c.id}"><span style="flex:1"><b>${fmtDate(c.business_date)}</b> · ${eur(c.total_amount)}<br><span class="sub">${siteName(c.site_id)} · ${fmtDT(c.signed_at)} · ${esc(c.signed_by_name)}${c.replaces_id ? " · Korrektur" : ""}</span></span>${Number(c.cash_difference) ? `<span class="pill bad">${eur(c.cash_difference)}</span>` : c.open_count || c.missing_count ? `<span class="pill warn">${(c.open_count || 0) + (c.missing_count || 0)} offen</span>` : `<span class="pill ok">ok</span>`}</button>`).join("") || `<p class="sub">Noch keine Tagesabschlüsse.</p>`;
     html += `</div>`;
   }
   if (adm.view === "inventuren") {
@@ -1124,7 +1163,7 @@ function drawAdmin() {
   on("[data-clo]", "click", e => {
     const c = D.closings.find(x => x.id === e.currentTarget.dataset.clo);
     sheet(`<h2>Tagesabschluss ${esc(siteName(c.site_id))}</h2><p class="sub">${fmtDate(c.business_date)} · unterschrieben von ${esc(c.signed_by_name)} am ${fmtDT(c.signed_at)}</p><div class="card">${totalsTable(c.totals)}</div>
-      <p>${Number(c.cash_expected) || Number(c.cash_counted) ? `Bar laut SumUp ${eur(c.cash_expected)}, gezählt ${eur(c.cash_counted)}, Differenz <b>${eur(c.cash_difference)}</b>` : "Kein Bargeld über SumUp"}</p>${c.open_count ? `<p>${c.open_count} Zahlung(en) nicht zugeordnet.</p>` : ""}${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}<button class="btn sec" id="cl">Schließen</button>`);
+      <p>${Number(c.cash_expected) || Number(c.cash_counted) ? `Bar laut Tagesliste ${eur(c.cash_expected)}, gezählt ${eur(c.cash_counted)}, Differenz <b>${eur(c.cash_difference)}</b>` : "Kein Bargeld"}</p>${c.missing_count ? `<p>${c.missing_count} Termin(e) ohne Eintrag.</p>` : ""}${c.open_count ? `<p>${c.open_count} Zahlung(en) nicht zugeordnet.</p>` : ""}${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}<button class="btn sec" id="cl">Schließen</button>`);
     document.getElementById("cl").onclick = closeSheet;
   });
   on("[data-sms]", "click", async e => {
