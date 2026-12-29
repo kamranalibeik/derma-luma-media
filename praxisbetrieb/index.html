@@ -759,23 +759,23 @@ function drawPay(loading) {
   document.getElementById("pclose").onclick = closeDaySheet;
 }
 // Ein Termin: wie wurde bezahlt, oder warum nicht? prev = bisheriger Eintrag „ohne Zahlung“
-function visitSheet(a, prev) {
-  const D = pay.data, cards = D.open.filter(t => t.amount > 0), was = prev?.lines[0].treatment;
+function visitSheet(a, prev, more) {
+  const D = pay.data, R = a.start ? restLine(a, null) : { rest: null }, again = more && true, cards = D.open.filter(t => t.amount > 0), was = prev?.lines[0].treatment;
   const pick = (id, t, s) => `<button class="rowbtn" data-how="${id}"><span class="grow"><b>${t}</b>${s ? `<br><span class="sub">${s}</span>` : ""}</span>${ic("go", "go")}</button>`;
   const draw = err => {
-    sheet(`<h2>${esc(a.patient)}</h2><p class="sub">${[a.start && `${a.start} Uhr`, a.service, a.practitioner_name].filter(Boolean).map(esc).join(", ")}</p>
-      <div class="block">Bezahlt mit</div><div class="list">${pick("bar", "Bar", CASH_IN_SUMUP ? "In SumUp auf „Bar“ kassieren" : "In der normalen Kasse kassiert, hier eintragen")}${cards.map((t, i) => pick(`tx${i}`, `${METHOD[t.method]} ${eur(t.amount)}`, `SumUp, ${fmtTime(t.occurred_at)} Uhr`)).join("")}${cards.length ? "" : pick("karte", "Karte", "Kommt automatisch aus SumUp")}${pick("gutschein", "Gutschein")}${pick("ueberweisung", "Überweisung")}</div>
-      <div class="block">Heute keine Zahlung</div><div class="chips" style="margin:0">${NOPAY.map(x => `<button data-no="${esc(x)}" class="${x === was ? "on" : ""}">${esc(x)}</button>`).join("")}</div>
+    sheet(`<h2>${esc(a.patient)}</h2><p class="sub">${[a.start && `${a.start} Uhr`, a.service, a.practitioner_name].filter(Boolean).map(esc).join(", ")}</p>${again && R.rest ? `<div class="note">Noch offen laut Preisliste: <b>${eur(R.rest / 100)}</b></div>` : ""}
+      <div class="block">${again ? "Rest bezahlt mit" : "Bezahlt mit"}</div><div class="list">${pick("bar", "Bar", CASH_IN_SUMUP ? "In SumUp auf „Bar“ kassieren" : "In der normalen Kasse kassiert, hier eintragen")}${cards.map((t, i) => pick(`tx${i}`, `${METHOD[t.method]} ${eur(t.amount)}`, `SumUp, ${fmtTime(t.occurred_at)} Uhr`)).join("")}${cards.length ? "" : pick("karte", "Karte", "Kommt automatisch aus SumUp")}${pick("gutschein", "Gutschein")}${pick("ueberweisung", "Überweisung")}</div>
+      ${again ? "" : `<div class="block">Heute keine Zahlung</div><div class="chips" style="margin:0">${NOPAY.map(x => `<button data-no="${esc(x)}" class="${x === was ? "on" : ""}">${esc(x)}</button>`).join("")}</div>`}
       ${err ? `<div class="err">${esc(err)}</div>` : ""}${prev ? `<button class="btn sec" id="nv" style="margin-top:16px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:${prev ? 8 : 16}px">Schließen</button>`);
     document.getElementById("cl").onclick = closeSheet;
     on("[data-how]", "click", e => {
       const h = e.currentTarget.dataset.how;
-      if (h.startsWith("tx")) { const t = cards[Number(h.slice(2))]; return paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(a, t.amount)] }); }
+      if (h.startsWith("tx")) { const t = cards[Number(h.slice(2))]; return paySheet({ tx: t, amount: t.amount, method: t.method, lines: [again ? { ...restLine(a, t.amount).line } : lineFrom(a, t.amount)] }); }
       if (h === "karte" || (h === "bar" && CASH_IN_SUMUP)) {
         sheet(`<h2>${h === "bar" ? "Bar" : "Karte"}</h2><div class="md"><ul><li>In SumUp kassieren${h === "bar" ? ", Zahlungsart <b>Bar</b>" : ""}.</li><li>Hier aktualisieren. Die Zahlung erscheint dann oben, du tippst nur noch den Termin an.</li></ul></div><button class="btn" id="cu">Jetzt aktualisieren</button><button class="btn sec" id="cl" style="margin-top:8px">Zurück</button>`);
         document.getElementById("cl").onclick = () => draw(); document.getElementById("cu").onclick = () => { closeSheet(); renderPay(); }; return;
       }
-      paySheet({ manual: true, method: h, amount: null, lines: [lineFrom(a, null)] });
+      paySheet({ manual: true, method: h, amount: again && R.rest ? centsIn(R.rest) : null, lines: [again ? R.line : lineFrom(a, null)] });
     }, $sheet);
     if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" });
     const save = async (p, btn) => {
@@ -821,8 +821,20 @@ function suggest(service, cents) {
   const own = g ? [...g.items].sort((a, b) => fit(b) - fit(a)) : [];
   return own.length ? own.slice(0, 6) : allItems().filter(i => fit(i) && i !== consult()).slice(0, 5);
 }
+// Teils bar, teils Karte: was zu diesem Termin für dieselbe Leistung schon bezahlt ist (in Cent)
+const paidFor = (l, prevId) => !l.appointment_key ? 0 : pay.data.payments.filter(p => p.source !== "ohne" && p.id !== prevId).flatMap(p => p.lines).filter(x => x.appointment_key === l.appointment_key && x.treatment === fullTreatment(l)).reduce((s, x) => s + toCents(x.amount), 0);
+// Nächste Zahlung zum selben Termin: gleiche Leistung, Betrag = Rest laut Preisliste
+function restLine(a, amount) {
+  const l = lineFrom(a, amount), before = pay.data.payments.filter(p => p.source !== "ohne").flatMap(p => p.lines).find(x => x.appointment_key === a.key && x.kind !== "produkt" && x.kind !== "gutschein_verkauf");
+  if (!before) return { line: l, rest: null };
+  Object.assign(l, splitTreatment(before.treatment), { kind: before.kind, practitioner_id: before.practitioner_id });
+  if (before.treatment === "Beratung ohne Behandlung") setConsult(l);
+  const rest = l.items.reduce((s, i) => s + Math.round(i.p * 100), 0) - paidFor(l);
+  return { line: l, rest: l.items.length && rest > 0 ? rest : null };
+}
 // Preischeck je Anteil: null = nicht prüfbar
-function priceCheck(l, cents) {
+function priceCheck(l, cents, before = 0) {
+  if (before && cents > 0) cents += before;
   if (!l.items.length || !(cents > 0) || (l.treatment || "").trim()) return null;
   const sum = xs => xs.reduce((s, i) => s + Math.round(i.p * 100), 0), open = l.items.some(i => i.ab), web = l.items.some(i => i.w);
   let list = sum(l.items);
@@ -839,7 +851,7 @@ function lineFrom(a, amount) {
   if (a && isConsult(a.service, c)) setConsult(l);
   return l;
 }
-const WHY_LESS = ["Aktion oder Rabatt", "Beratung angerechnet", "Anzahlung oder Teilzahlung", "Rest mit Gutschein bezahlt"], WHY_MORE = ["Trinkgeld", "Mehr Menge gebraucht"];
+const WHY_LESS = ["Aktion oder Rabatt", "Beratung angerechnet", "Anzahlung oder Teilzahlung", "Rest anders bezahlt"], WHY_MORE = ["Trinkgeld", "Mehr Menge gebraucht"];
 async function paySheet(c) {
   const D = pay.data;
   if (!PL) await loadPrices();
@@ -854,10 +866,10 @@ async function paySheet(c) {
   if (c.prev && man) { c.refund = c.amount < 0; c.amount = centsIn(Math.abs(toCents(c.amount))); for (const l of c.lines) l.amount = centsIn(Math.abs(toCents(l.amount))); }
   if (c.prev) { const m = /^Preis: ([^(]+) \(/.exec(c.prev.reason || ""); if (m) c.why = m[1]; }
   const centsOf = l => sign() * (c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0);
-  const checks = () => c.lines.map(l => l.kind === "gutschein_verkauf" ? null : priceCheck(l, centsOf(l)));
+  const checks = () => c.lines.map(l => l.kind === "gutschein_verkauf" ? null : priceCheck(l, centsOf(l), paidFor(l, c.prev?.id)));
   const checkHtml = (l, k) => !k ? (l.items.length || l.treatment ? `<span class="pill">Kein Preischeck möglich</span>` : "")
     : k.web && k.diff ? `<span class="pill">Nicht auf der Preisliste, Website ${k.open ? "ab " : ""}${eur(k.list / 100)}</span>`
-    : k.ok ? `<span class="pill ok">${k.diff ? `Passt, Preisliste ab ${eur(k.list / 100)}` : `Passt zur Preisliste`}</span>`
+    : k.ok ? `<span class="pill ok">${k.diff ? `Passt, Preisliste ab ${eur(k.list / 100)}` : `Passt zur Preisliste`}${paidFor(l, c.prev?.id) ? ", mit der anderen Zahlung" : ""}</span>`
     : `<span class="pill warn">${eur(Math.abs(k.diff) / 100)} ${k.diff < 0 ? "weniger" : "mehr"} als Preisliste (${k.open ? "ab " : ""}${eur(k.list / 100)})</span>`;
   const itemRow = (l, i, it) => `<label class="pick ${l.items.includes(it) ? "on" : ""}"><input type="checkbox" data-it="${i}:${allItems().indexOf(it)}" ${l.items.includes(it) ? "checked" : ""}><span class="grow">${esc(it.n)}${it.w ? `<div class="sub">nur Website</div>` : ""}</span><b>${it.ab ? "ab " : ""}${it.p} €</b></label>`;
   const picker = (l, i) => {
@@ -881,12 +893,14 @@ async function paySheet(c) {
         <label class="f">Art</label><div class="chips" style="margin:0">${Object.entries(PKIND).map(([k, n]) => `<button data-kd="${i}:${k}" class="${l.kind === k ? "on" : ""}" aria-pressed="${l.kind === k}">${n}</button>`).join("")}</div>
         ${picker(l, i)}<div data-chk="${i}" style="margin-top:8px"></div>
         ${c.lines.length > 1 ? `<div class="row"><div style="flex:1"><label class="f">Anteil in Euro</label><input type="text" inputmode="decimal" data-f="${i}:amount" value="${esc(l.amount)}"></div><button class="link" data-del="${i}" style="margin-top:30px">Entfernen</button></div>` : ""}</div>`).join("")}
+      ${c.prev && c.prev.source !== "ohne" && D.appointments.some(a => a.key === c.prev.lines[0].appointment_key) ? `<button class="btn sec" id="pmore" style="margin-top:12px">Weitere Zahlung zu diesem Termin</button>` : ""}
       <button class="link" id="padd" style="margin-top:12px">Betrag aufteilen (weitere Person oder Leistung)</button>
       <div class="note" id="prest" style="margin-top:10px" hidden></div>
       <div id="pwhy"></div>
       ${c.prev ? `<label class="f">Warum änderst du das? (Pflicht)</label><input type="text" id="pr" value="${esc(c.reason || "")}">` : ""}
       ${err ? `<div class="err">${esc(err)}</div>` : ""}
       <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+    const pmo = document.getElementById("pmore"); if (pmo) pmo.onclick = () => visitSheet(D.appointments.find(a => a.key === c.prev.lines[0].appointment_key), null, true);
     if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" }); else $sheet.querySelector(".sheet").scrollTop = y;
     // Nur den Hinweis ändern, nicht neu zeichnen – sonst geht der Tipp auf „Speichern“ verloren.
     const showRest = () => {
@@ -952,7 +966,10 @@ async function paySheet(c) {
       await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
       if (c.tx) D.open = D.open.filter(t => t.tx_id !== c.tx.tx_id || t.tx_type !== c.tx.tx_type); // sofort weg, Rest folgt vom Server
       if (!voided) for (const l of lines) { const a = D.appointments.find(x => x.key === l.appointment_key); if (a) a.recorded = true; }
-      closeSheet(); renderPay();
+      closeSheet(); const next = renderPay();
+      // Rest anders bezahlt: gleich die zweite Zahlung erfassen
+      const a = !voided && bad && c.why === "Rest anders bezahlt" && D.appointments.find(x => x.key === lines[0].appointment_key);
+      if (a) { await next; if (pay.data && state.tab === "zahlungen" && !$sheet.innerHTML) visitSheet(pay.data.appointments.find(x => x.key === a.key) || a, null, true); }
     } catch (e) { if (e.status !== 440) draw(e.message); }
   };
   draw();
