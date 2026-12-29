@@ -676,6 +676,9 @@ const CASH_IN_SUMUP = false;
 const METHOD = { bar:"Bar", karte:"Karte", online:"Online", gutschein:"Gutschein", ueberweisung:"Überweisung", ohne:"Ohne Zahlung" };
 const PKIND = { behandlung:"Behandlung", beratung:"Beratung", paket:"Paket", produkt:"Produkt", gutschein_verkauf:"Gutschein-Verkauf" };
 // Termine ohne Zahlung: der Grund steht in der Tagesliste, damit niemand fehlt.
+const KNAME = k => k === "trinkgeld" ? "Trinkgeld" : PKIND[k];
+// SumUp-Betrag ohne Trinkgeld, danach richten sich Vorschläge und Preischeck
+const net = t => (toCents(t.amount) - toCents(t.tip_amount || 0)) / 100;
 const NOPAY = ["Nicht erschienen", "Kontrolle, kostenfrei", "Mit anderem Termin bezahlt", "Schon bezahlt (Paket, Anzahlung)", "Zahlt später"];
 const eur = v => Number(v || 0).toLocaleString("de-DE", { style:"currency", currency:"EUR" });
 const toCents = v => Math.round(Number(String(v ?? "").trim().replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) * 100);
@@ -729,7 +732,7 @@ function drawPay(loading) {
   if (!D.open.length) html += `<p class="sub" style="margin:0">${D.sumup.ok ? "Alles zugeordnet. Neue Kartenzahlungen erscheinen nach dem Aktualisieren." : "SumUp ist gerade nicht erreichbar."}</p>`;
   html += D.open.map((t, i) => {
     const s = t.suggestions.map(appt).filter(Boolean);
-    return `<div class="card payopen" data-tx="${esc(t.tx_id)}"><div class="row between"><span class="amt">${eur(t.amount)}</span><span class="sub">${METHOD[t.method]}, ${fmtTime(t.occurred_at)} Uhr</span></div>
+    return `<div class="card payopen" data-tx="${esc(t.tx_id)}"><div class="row between"><span class="amt">${eur(t.amount)}</span><span class="sub">${METHOD[t.method]}, ${fmtTime(t.occurred_at)} Uhr</span></div>${t.tip_amount > 0 ? `<span class="pill" style="margin-top:6px">davon ${eur(t.tip_amount)} Trinkgeld</span>` : ""}
       ${t.amount < 0 ? `<p class="sub" style="margin:6px 0 0">Rückzahlung: bitte der Person zuordnen, deren Behandlung erstattet wurde.</p>` : ""}
       ${s.map((a, k) => `<button class="sug ${k ? "" : "best"}" data-sug="${i}:${esc(a.key)}"><span class="h">${esc(a.start)}</span><span class="grow"><b>${esc(a.patient)}</b><br><span class="sub">${esc(a.service || "ohne Leistung")}, ${esc(a.practitioner_name || "ohne Behandler")}</span></span>${ic("go", "go")}</button>`).join("")}
       <button class="${s.length ? "link" : "btn sec"}" data-other="${i}" style="margin-top:${s.length ? 6 : 12}px">${s.length ? "Anderer Termin oder aufteilen" : "Zuordnen"}</button></div>`;
@@ -740,19 +743,19 @@ function drawPay(loading) {
   html += `<button class="btn sec" id="pman" style="margin-top:12px">Zahlung ohne Termin eintragen</button></div><div>`;
   // Tagesliste wie auf Papier: je Behandler:in, mit Summe
   const rows = D.payments.flatMap((p, i) => p.lines.map(l => ({ p, i, l, a: appt(l.appointment_key) }))), groups = new Map();
-  for (const x of rows) { const k = x.l.practitioner_name || x.a?.practitioner_name || "Ohne Behandler"; groups.set(k, [...(groups.get(k) || []), x]); }
+  for (const x of rows) { const k = x.l.kind === "trinkgeld" ? "Trinkgeld" : x.l.practitioner_name || x.a?.practitioner_name || "Ohne Behandler"; groups.set(k, [...(groups.get(k) || []), x]); }
   const when = x => x.a?.start || fmtTime(x.p.occurred_at);
-  html += `<div class="block">Tagesliste<span>${rows.length || ""}</span></div>` + ([...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([n, xs]) => `<div class="list tl"><div class="tlh"><span class="grow">${esc(n)}</span><span>${eur(xs.reduce((s, x) => s + toCents(x.l.amount), 0) / 100)}</span></div>${xs.sort((a, b) => when(a).localeCompare(when(b))).map(({ p, i, l, a }) => p.source === "ohne"
+  html += `<div class="block">Tagesliste<span>${rows.length || ""}</span></div>` + ([...groups].sort((a, b) => (a[0] === "Trinkgeld") - (b[0] === "Trinkgeld") || a[0].localeCompare(b[0])).map(([n, xs]) => `<div class="list tl"><div class="tlh"><span class="grow">${esc(n)}</span><span>${eur(xs.reduce((s, x) => s + toCents(x.l.amount), 0) / 100)}</span></div>${xs.sort((a, b) => when(a).localeCompare(when(b))).map(({ p, i, l, a }) => p.source === "ohne"
     ? `<button class="rowbtn" data-pay="${i}"><span class="h">${esc(when({ p, a }))}</span><span class="grow"><b>${esc(a ? a.patient : "Termin")}</b><br><span class="sub">${esc(a?.service || "")}</span><br><span class="pill">${esc(l.treatment)}</span></span></button>`
-    : `<button class="rowbtn" data-pay="${i}"><span class="h">${esc(when({ p, a }))}</span><span class="grow"><b>${esc(a ? a.patient : l.appointment_key ? "Termin" : PKIND[l.kind])}</b><br><span class="sub">${esc(l.treatment)}</span>${/^Preis: /.test(p.reason || "") ? `<br><span class="pill warn">${esc(p.reason.slice(7).split(" (")[0])}</span>` : ""}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(l.amount)}</b><br><span class="sub">${METHOD[p.method]}</span></span></button>`).join("")}</div>`).join("") || `<p class="sub" style="margin:0">Noch nichts eingetragen.</p>`);
+    : `<button class="rowbtn" data-pay="${i}"><span class="h">${esc(when({ p, a }))}</span><span class="grow"><b>${esc(a ? a.patient : l.appointment_key ? "Termin" : KNAME(l.kind))}</b><br><span class="sub">${esc(l.kind === "trinkgeld" ? (l.practitioner_name ? "für " + l.practitioner_name : "Trinkgeld") : l.treatment)}</span>${p.tip_amount > 0 && !p.lines.some(x => x.kind === "trinkgeld") ? `<br><span class="pill warn">enthält ${eur(p.tip_amount)} Trinkgeld, bitte antippen</span>` : ""}${/^Preis: /.test(p.reason || "") ? `<br><span class="pill warn">${esc(p.reason.slice(7).split(" (")[0])}</span>` : ""}${p.refunded_amount ? `<br><span class="pill warn">in SumUp erstattet: ${eur(p.refunded_amount)}</span>` : ""}</span><span style="text-align:right;white-space:nowrap"><b>${eur(l.amount)}</b><br><span class="sub">${METHOD[p.method]}</span></span></button>`).join("")}</div>`).join("") || `<p class="sub" style="margin:0">Noch nichts eingetragen.</p>`);
   html += `<div class="block">Tagesabschluss</div>${closed ? `<div class="row" style="margin-bottom:12px"><span class="pill ok">Tag abgeschlossen</span><span class="sub">${esc(D.closing.signed_by_name)}, ${fmtTime(D.closing.signed_at)} Uhr</span></div>` : ""}<div class="card">${totalsTable(D.totals)}</div>
     <button class="btn ${closed ? "sec" : ""}" id="pclose" ${D.sumup.ok ? "" : "disabled"}>${D.closing ? "Tag neu abschließen" : "Tag abschließen"}</button></div></div>`;
   $app.innerHTML = html;
   on("[data-day]", "click", e => { const d = e.currentTarget.dataset.day; pay.date = d === today ? null : d; pay.data = null; renderPay(); });
   document.getElementById("prel").onclick = () => renderPay();
   document.getElementById("plock").onclick = () => payLock();
-  on("[data-sug]", "click", e => { const v = e.currentTarget.dataset.sug, n = v.indexOf(":"), t = D.open[Number(v.slice(0, n))]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(appt(v.slice(n + 1)), t.amount)] }); });
-  on("[data-other]", "click", e => { const t = D.open[Number(e.currentTarget.dataset.other)]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(null, t.amount)] }); });
+  on("[data-sug]", "click", e => { const v = e.currentTarget.dataset.sug, n = v.indexOf(":"), t = D.open[Number(v.slice(0, n))]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(appt(v.slice(n + 1)), net(t))] }); });
+  on("[data-other]", "click", e => { const t = D.open[Number(e.currentTarget.dataset.other)]; paySheet({ tx: t, amount: t.amount, method: t.method, lines: [lineFrom(null, net(t))] }); });
   on("[data-pay]", "click", e => { const p = D.payments[Number(e.currentTarget.dataset.pay)]; if (p.source === "ohne") return visitSheet(appt(p.lines[0].appointment_key) || { key: p.lines[0].appointment_key, patient: "Termin", start: "", service: "" }, p); paySheet({ prev: p, amount: p.amount, method: p.method, lines: p.lines.map(l => ({ ...l, amount: centsIn(toCents(l.amount)) })) }); });
   on("[data-todo]", "click", e => visitSheet(appt(e.currentTarget.dataset.todo)));
   document.getElementById("pman").onclick = () => paySheet({ manual: true, method: CASH_IN_SUMUP ? "gutschein" : "bar", amount: null, lines: [lineFrom(null, null)] });
@@ -770,7 +773,7 @@ function visitSheet(a, prev, more) {
     document.getElementById("cl").onclick = closeSheet;
     on("[data-how]", "click", e => {
       const h = e.currentTarget.dataset.how;
-      if (h.startsWith("tx")) { const t = cards[Number(h.slice(2))]; return paySheet({ tx: t, amount: t.amount, method: t.method, lines: [again ? { ...restLine(a, t.amount).line } : lineFrom(a, t.amount)] }); }
+      if (h.startsWith("tx")) { const t = cards[Number(h.slice(2))]; return paySheet({ tx: t, amount: t.amount, method: t.method, lines: [again ? { ...restLine(a, net(t)).line } : lineFrom(a, net(t))] }); }
       if (h === "karte" || (h === "bar" && CASH_IN_SUMUP)) {
         sheet(`<h2>${h === "bar" ? "Bar" : "Karte"}</h2><div class="md"><ul><li>In SumUp kassieren${h === "bar" ? ", Zahlungsart <b>Bar</b>" : ""}.</li><li>Hier aktualisieren. Die Zahlung erscheint dann oben, du tippst nur noch den Termin an.</li></ul></div><button class="btn" id="cu">Jetzt aktualisieren</button><button class="btn sec" id="cl" style="margin-top:8px">Zurück</button>`);
         document.getElementById("cl").onclick = () => draw(); document.getElementById("cu").onclick = () => { closeSheet(); renderPay(); }; return;
@@ -825,7 +828,7 @@ function suggest(service, cents) {
 const paidFor = (l, prevId) => !l.appointment_key ? 0 : pay.data.payments.filter(p => p.source !== "ohne" && p.id !== prevId).flatMap(p => p.lines).filter(x => x.appointment_key === l.appointment_key && x.treatment === fullTreatment(l)).reduce((s, x) => s + toCents(x.amount), 0);
 // Nächste Zahlung zum selben Termin: gleiche Leistung, Betrag = Rest laut Preisliste
 function restLine(a, amount) {
-  const l = lineFrom(a, amount), before = pay.data.payments.filter(p => p.source !== "ohne").flatMap(p => p.lines).find(x => x.appointment_key === a.key && x.kind !== "produkt" && x.kind !== "gutschein_verkauf");
+  const l = lineFrom(a, amount), before = pay.data.payments.filter(p => p.source !== "ohne").flatMap(p => p.lines).find(x => x.appointment_key === a.key && x.kind !== "produkt" && x.kind !== "gutschein_verkauf" && x.kind !== "trinkgeld");
   if (!before) return { line: l, rest: null };
   Object.assign(l, splitTreatment(before.treatment), { kind: before.kind, practitioner_id: before.practitioner_id });
   if (before.treatment === "Beratung ohne Behandlung") setConsult(l);
@@ -855,17 +858,23 @@ const WHY_LESS = ["Aktion oder Rabatt", "Beratung angerechnet", "Anzahlung oder 
 async function paySheet(c) {
   const D = pay.data;
   if (!PL) await loadPrices();
+  // Trinkgeld (in Cent) läuft neben den Anteilen mit und zählt nicht zum Umsatz
+  const tipLine = c.lines.find(l => l.kind === "trinkgeld"), sumupTip = toCents(c.tx?.tip_amount || c.prev?.tip_amount || 0);
+  c.lines = c.lines.filter(l => l !== tipLine);
+  c.tip = tipLine ? toCents(tipLine.amount) : sumupTip;
+  if (c.prev && !tipLine && c.tip && c.lines.length === 1) c.lines[0].amount = centsIn(toCents(c.amount) - c.tip);
+  const due = () => (toCents(c.amount) || 0) - (c.tip || 0);
   for (const l of c.lines) {
     const a = D.appointments.find(x => x.key === l.appointment_key);
     l.service = l.service || a?.service || "";
     if (!l.items) { Object.assign(l, splitTreatment(l.treatment)); if (l.kind === "behandlung" && fullTreatment(l) === "Beratung ohne Behandlung") setConsult(l); }
-    else if (a && !l.items.length && !l.treatment) { const n = lineFrom(a, c.lines.length === 1 ? c.amount : l.amount); l.items = n.items; l.kind = n.kind; }
+    else if (a && !l.items.length && !l.treatment) { const n = lineFrom(a, c.lines.length === 1 && c.amount !== null ? due() / 100 : l.amount || null); l.items = n.items; l.kind = n.kind; }
   }
   // Von Hand Eingetragenes: Betrag bleibt änderbar, Rückzahlungen werden positiv getippt.
   const man = !!c.manual || (!!c.prev && c.prev.source !== "sumup"), sign = () => c.refund ? -1 : 1;
   if (c.prev && man) { c.refund = c.amount < 0; c.amount = centsIn(Math.abs(toCents(c.amount))); for (const l of c.lines) l.amount = centsIn(Math.abs(toCents(l.amount))); }
   if (c.prev) { const m = /^Preis: ([^(]+) \(/.exec(c.prev.reason || ""); if (m) c.why = m[1]; }
-  const centsOf = l => sign() * (c.lines.length === 1 ? toCents(c.amount) || 0 : toCents(l.amount) || 0);
+  const centsOf = l => sign() * (c.lines.length === 1 ? due() : toCents(l.amount) || 0);
   const checks = () => c.lines.map(l => l.kind === "gutschein_verkauf" ? null : priceCheck(l, centsOf(l), paidFor(l, c.prev?.id)));
   const checkHtml = (l, k) => !k ? (l.items.length || l.treatment ? `<span class="pill">Kein Preischeck möglich</span>` : "")
     : k.web && k.diff ? `<span class="pill">Nicht auf der Preisliste, Website ${k.open ? "ab " : ""}${eur(k.list / 100)}</span>`
@@ -887,6 +896,7 @@ async function paySheet(c) {
     sheet(`<h2>${c.prev ? "Eintrag ändern" : c.manual ? "Zahlung eintragen" : "Zahlung zuordnen"}</h2>
       ${man ? `${c.manual ? `<label class="f">Bezahlt mit</label><div class="chips" style="margin:0">${[...(CASH_IN_SUMUP ? [] : ["bar"]), "gutschein", "ueberweisung"].map(m => `<button data-pm="${m}" class="${c.method === m ? "on" : ""}" aria-pressed="${c.method === m}">${METHOD[m]}</button>`).join("")}</div>` : `<p style="margin:6px 0"><span class="pill">${METHOD[c.method]}</span></p>`}<label class="f">Betrag in Euro</label><input type="text" inputmode="decimal" id="pa" placeholder="0,00" value="${esc(c.amount ?? "")}">${c.method === "bar" ? `<label class="pick ${c.refund ? "on" : ""}" style="margin-top:8px"><input type="checkbox" id="pref" ${c.refund ? "checked" : ""}><span class="grow">Rückzahlung aus der Kasse</span></label>${c.manual ? `<p class="sub" style="margin:8px 0 0">Kassieren und Beleg wie immer in der normalen Kasse. Hier nur eintragen.</p>` : ""}` : ""}`
         : `<p class="amt" style="margin:6px 0">${eur(c.amount)} <span class="pill">${METHOD[c.method]}</span></p>`}
+      ${c.tip ? `<div class="note">Davon Trinkgeld: <b>${eur(c.tip / 100)}</b>. Es zählt nicht zum Umsatz.${sumupTip ? "" : ` <button class="link" id="ptip">Entfernen</button>`}</div>` : ""}
       ${c.lines.map((l, i) => `<div class="line">
         <label class="f">Termin</label><select data-f="${i}:appointment_key"><option value="">Kein Termin</option>${l.appointment_key && !D.appointments.some(a => a.key === l.appointment_key) ? `<option value="${esc(l.appointment_key)}" selected>Bisheriger Termin</option>` : ""}${D.appointments.map(a => `<option value="${esc(a.key)}" ${l.appointment_key === a.key ? "selected" : ""}>${esc(a.start)} ${esc(a.patient)} · ${esc(a.service || "")}${a.taken ? " (schon bezahlt)" : ""}</option>`).join("")}</select>
         <label class="f">Behandler</label><select data-f="${i}:practitioner_id"><option value="">Bitte wählen</option>${D.practitioners.map(p => `<option value="${p.id}" ${Number(l.practitioner_id) === p.id ? "selected" : ""}>${esc(p.name)}${p.today ? " (heute da)" : ""}</option>`).join("")}</select>
@@ -904,8 +914,8 @@ async function paySheet(c) {
     if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" }); else $sheet.querySelector(".sheet").scrollTop = y;
     // Nur den Hinweis ändern, nicht neu zeichnen – sonst geht der Tipp auf „Speichern“ verloren.
     const showRest = () => {
-      const rest = (toCents(c.amount) || 0) - c.lines.reduce((s, l) => s + (toCents(l.amount) || 0), 0), el = document.getElementById("prest");
-      el.hidden = c.lines.length < 2 || !rest; el.textContent = rest * (toCents(c.amount) || 1) > 0 ? `Noch ${eur(rest / 100)} zu verteilen.` : `${eur(Math.abs(rest) / 100)} zu viel verteilt.`;
+      const rest = due() - c.lines.reduce((s, l) => s + (toCents(l.amount) || 0), 0), el = document.getElementById("prest");
+      el.hidden = c.lines.length < 2 || !rest; el.textContent = rest * (due() || 1) > 0 ? `Noch ${eur(rest / 100)} zu verteilen.` : `${eur(Math.abs(rest) / 100)} zu viel verteilt.`;
     };
     const showCheck = () => {
       const ks = checks(); ks.forEach((k, i) => { const el = $sheet.querySelector(`[data-chk="${i}"]`); if (el) el.innerHTML = checkHtml(c.lines[i], k); });
@@ -942,12 +952,13 @@ async function paySheet(c) {
       if (f === "appointment_key") { const a = D.appointments.find(x => x.key === l[f]); l.service = a?.service || ""; if (a) { l.practitioner_id = a.practitioner_id; if (l.kind === "beratung" || (l.kind === "behandlung" && !l.items.length && !l.treatment)) { const n = lineFrom(a, centsOf(l) / 100); l.kind = n.kind; l.items = n.items; l.treatment = n.treatment; } } draw(); }
     }, $sheet);
     on("[data-f]", "input", e => { const v = e.currentTarget.dataset.f, n = v.indexOf(":"); if (e.currentTarget.tagName === "INPUT") c.lines[Number(v.slice(0, n))][v.slice(n + 1)] = e.currentTarget.value; showRest(); showCheck(); }, $sheet);
-    on("[data-del]", "click", e => { c.lines.splice(Number(e.currentTarget.dataset.del), 1); if (c.lines.length === 1 && toCents(c.amount)) c.lines[0].amount = centsIn(toCents(c.amount)); draw(); }, $sheet);
+    on("[data-del]", "click", e => { c.lines.splice(Number(e.currentTarget.dataset.del), 1); if (c.lines.length === 1 && toCents(c.amount)) c.lines[0].amount = centsIn(due()); draw(); }, $sheet);
     on("[data-pm]", "click", e => { c.method = e.currentTarget.dataset.pm; if (c.method !== "bar") c.refund = false; draw(); }, $sheet);
     const pf = document.getElementById("pref"); if (pf) pf.onchange = () => { c.refund = pf.checked; draw(); };
     const pa = document.getElementById("pa"); if (pa) pa.oninput = () => { c.amount = pa.value; c.auto = false; showRest(); showCheck(); };
     const pr = document.getElementById("pr"); if (pr) pr.oninput = () => { c.reason = pr.value; };
-    document.getElementById("padd").onclick = () => { if (c.lines.length === 1 && man) c.lines[0].amount = c.amount ?? ""; const s = c.lines.reduce((x, l) => x + (toCents(l.amount) || 0), 0); c.lines.push(lineFrom(null, ((toCents(c.amount) || 0) - s) / 100)); draw(); };
+    document.getElementById("padd").onclick = () => { if (c.lines.length === 1 && man) c.lines[0].amount = c.amount ? centsIn(due()) : ""; const s = c.lines.reduce((x, l) => x + (toCents(l.amount) || 0), 0); c.lines.push(lineFrom(null, (due() - s) / 100)); draw(); };
+    const pt = document.getElementById("ptip"); if (pt) pt.onclick = () => { c.tip = 0; draw(); };
     document.getElementById("cl").onclick = closeSheet;
     document.getElementById("psave").onclick = () => save(false);
     const pv = document.getElementById("pvoid"); if (pv) pv.onclick = () => save(true);
@@ -955,12 +966,17 @@ async function paySheet(c) {
   const save = async voided => {
     if (c.prev && (c.reason || "").trim().length < 3) return draw("Bitte kurz begründen, warum du das änderst.");
     if (man && !voided && !(toCents(c.amount) > 0)) return draw("Bitte einen Betrag eintragen.");
-    const amount = sign() * toCents(c.amount) / 100, bad = voided ? null : checks().find(k => k && !k.ok);
+    if (man && !voided && due() <= 0) return draw("Das Trinkgeld ist höher als der Betrag. Bitte prüfen.");
+    const ks = voided ? [] : checks(), badAt = ks.findIndex(k => k && !k.ok), amount = sign() * toCents(c.amount) / 100;
+    // Grund „Trinkgeld“: der Mehrbetrag wird als Trinkgeld abgetrennt
+    const extra = badAt >= 0 && ks[badAt].diff > 0 && c.why === "Trinkgeld" ? ks[badAt].diff : 0, tip = (c.tip || 0) + extra, bad = extra ? ks.find((k, i) => i !== badAt && k && !k.ok) : ks[badAt];
     if (!voided && c.lines.some(l => !fullTreatment(l))) return draw("Bitte auswählen, was gemacht wurde.");
     if (!voided && c.lines.some(l => fullTreatment(l).length > 200)) return draw("Das ist zu viel für einen Eintrag. Bitte den Betrag aufteilen.");
     if (bad && (c.why || "").trim().length < 3) return draw("Der Betrag passt nicht zur Preisliste. Bitte den Grund antippen.");
     const why = bad ? `Preis: ${c.why.trim().replace(/[()]/g, "")} (Liste ${eur(bad.list / 100)}, bezahlt ${eur((bad.list + bad.diff) / 100)})` : "";
-    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind === "beratung" ? "behandlung" : l.kind, amount: c.lines.length === 1 ? amount : sign() * toCents(l.amount) / 100 }));
+    const lines = c.lines.map(l => ({ appointment_key: l.appointment_key || null, practitioner_id: l.practitioner_id ? Number(l.practitioner_id) : null, treatment: fullTreatment(l), kind: l.kind === "beratung" ? "behandlung" : l.kind, amount: c.lines.length === 1 ? (toCents(amount) - sign() * tip) / 100 : sign() * toCents(l.amount) / 100 }));
+    if (extra && c.lines.length > 1) lines[badAt].amount = (toCents(lines[badAt].amount) - extra) / 100;
+    if (tip && !voided) lines.push({ appointment_key: lines[0].appointment_key, practitioner_id: lines[0].practitioner_id, treatment: "Trinkgeld", kind: "trinkgeld", amount: sign() * tip / 100 });
     $sheet.querySelectorAll("button").forEach(b => b.disabled = true); $sheet.querySelector("#psave").textContent = "Wird gespeichert …";
     try {
       await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
