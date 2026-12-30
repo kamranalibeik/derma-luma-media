@@ -188,6 +188,11 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .inv .nm{flex:1}
 .inv .nm b{font-weight:600} .inv .nm small{display:block;color:var(--muted);font-size:14px}
 .inv .nm input{margin-top:8px;min-height:42px;font-size:16px}
+.inv{flex-wrap:wrap} .inv .nm{min-width:0;flex-basis:40%}
+.proof{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.proof input[type=text]{width:112px;min-height:44px;flex:none;text-align:center} .proof .btn{width:auto;flex:none}
+.proof .res{flex-basis:100%;font-size:14px;color:var(--muted)} .proof .res button{border:0;background:none;padding:6px 0;margin-left:8px;font-weight:600;text-decoration:underline}
+.shot{display:block;max-width:120px;border-radius:10px;margin-top:8px;cursor:zoom-in} .shot.big{max-width:100%}
 .qty{display:flex;align-items:center;flex:none;background:var(--panel);border-radius:12px}
 .qty button{width:44px;height:48px;border:0;background:none;font-size:23px;text-align:center}
 .qty input[type=number]{width:52px;text-align:center;padding:0;border:0;background:none;font-weight:600;font-size:18px;appearance:textfield;-moz-appearance:textfield}
@@ -332,7 +337,7 @@ const PATHS = {
   inventur:'<path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="m3.5 7.5 8.5 4.5 8.5-4.5M12 12v9"/>', wissen:'<path d="M12 6.5C10 5 7 4.5 3.5 4.5v14C7 18.5 10 19 12 20.5c2-1.5 5-2 8.5-2v-14C17 4.5 14 5 12 6.5zM12 6.5v14"/>',
   admin:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>', x:'<path d="m7 7 10 10M17 7 7 17"/>',
   go:'<path d="m9 5 7 7-7 7"/>', back:'<path d="m15 5-7 7 7 7"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  reload:'<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/>', copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', del:'<path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"/>', gift:'<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7zm0 0c5 0 5-4 2.5-4S12 7 12 7z"/>',
+  camera:'<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.5"/>', reload:'<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/>', copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', del:'<path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"/>', gift:'<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7zm0 0c5 0 5-4 2.5-4S12 7 12 7z"/>',
 };
 const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
 
@@ -649,11 +654,36 @@ function drawOrder() {
   const low = under.filter(a => a.total < Number(a.min_qty)), fetchable = under.filter(a => a.reserve_qty > 0);
   const missed = sheets.includes(null);
   if (!sheets.length) return;
-  document.getElementById("order").innerHTML = (fetchable.length ? `<div class="block">Auffüllen<span>${fetchable.length}</span></div><div class="list">${fetchable.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.area)}, noch ${a.previous_qty} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span><span class="pill warn">${a.reserve_qty} im ${esc(a.from)}</span></div>`).join("")}</div>` : "") + `<div class="block">Nachbestellen<span>${low.length || ""}</span></div>` + (missed ? `<div class="err">Nicht alle Lagerorte konnten geladen werden. Die Liste ist unvollständig.</div>` : "") + (low.length ? `<div class="list">${low.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${a.reserve_qty ? "insgesamt" : esc(a.area) + ","} noch ${a.total} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span>${a.need ? `<b>${a.need} ${esc(a.unit)}</b>` : `<span class="pill bad">zu wenig</span>`}</div>`).join("")}</div><button class="btn sec" id="ocopy" style="margin-top:10px">${ic("copy")}<span>Bestellliste kopieren</span></button>` : missed ? "" : `<div class="empty">${ic("check")}<b>Nichts nachzubestellen</b>Bei der letzten Zählung lag kein Artikel${sheets.some(s => s?.reserve_area) ? " samt Vorrat" : ""} unter dem Mindestbestand.</div>`);
+  const exp = sheets.filter(Boolean).flatMap(s => s.articles.filter(a => a.previous_qty && a.previous_expiry && expDays(a.previous_expiry) <= 90).map(a => ({ ...a, area: s.area.name }))).sort((a, b) => a.previous_expiry.localeCompare(b.previous_expiry));
+  document.getElementById("order").innerHTML = (exp.length ? `<div class="block">Läuft bald ab<span>${exp.length}</span></div><div class="list">${exp.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.area)}, früheste Packung ${fmtExp(a.previous_expiry)}</span></span>${expPill(a.previous_expiry)}</div>`).join("")}</div>` : "") + (fetchable.length ? `<div class="block">Auffüllen<span>${fetchable.length}</span></div><div class="list">${fetchable.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.area)}, noch ${a.previous_qty} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span><span class="pill warn">${a.reserve_qty} im ${esc(a.from)}</span></div>`).join("")}</div>` : "") + `<div class="block">Nachbestellen<span>${low.length || ""}</span></div>` + (missed ? `<div class="err">Nicht alle Lagerorte konnten geladen werden. Die Liste ist unvollständig.</div>` : "") + (low.length ? `<div class="list">${low.map(a => `<div class="rowbtn"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${a.reserve_qty ? "insgesamt" : esc(a.area) + ","} noch ${a.total} von mindestens ${a.min_qty} ${esc(a.unit)}</span></span>${a.need ? `<b>${a.need} ${esc(a.unit)}</b>` : `<span class="pill bad">zu wenig</span>`}</div>`).join("")}</div><button class="btn sec" id="ocopy" style="margin-top:10px">${ic("copy")}<span>Bestellliste kopieren</span></button>` : missed ? "" : `<div class="empty">${ic("check")}<b>Nichts nachzubestellen</b>Bei der letzten Zählung lag kein Artikel${sheets.some(s => s?.reserve_area) ? " samt Vorrat" : ""} unter dem Mindestbestand.</div>`);
   const oc = document.getElementById("ocopy"); if (oc) oc.onclick = async () => {
     const text = `Bestellliste ${T ? T.site.name : ""}, KW ${Number(O.week.split("-W")[1])}\n` + low.map(a => `- ${a.name}${a.pack_size ? ` (${a.pack_size})` : ""}: ${a.need ? `${a.need} ${a.unit}` : `Bestand ${a.total}, Minimum ${a.min_qty} ${a.unit}`}`).join("\n");
     try { await navigator.clipboard.writeText(text); oc.lastChild.textContent = "Kopiert"; } catch { sheet(`<h2>Bestellliste</h2><textarea style="min-height:240px;margin-top:12px">${esc(text)}</textarea><button class="btn" id="cl" style="margin-top:12px">Schließen</button>`); document.getElementById("cl").onclick = closeSheet; }
   };
+}
+// Ablaufdatum: auf Packungen meist Monat und Jahr, dann gilt der Monatsletzte
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+function parseExp(t) {
+  const p = t.trim().split(/[\s.,\/-]+/).filter(Boolean); let d, m, y;
+  if (p.length === 1 && /^(\d{4}|\d{6})$/.test(p[0])) { m = p[0].slice(0, 2); y = p[0].slice(2); }
+  else if (p.length === 2) [m, y] = p[0].length === 4 ? [p[1], p[0]] : p;
+  else if (p.length === 3) [d, m, y] = p[0].length === 4 ? [p[2], p[1], p[0]] : p;
+  if (![m, y, d ?? "1"].every(x => /^\d+$/.test(x ?? ""))) return null;
+  y = Number(y); if (y < 100) y += 2000; m = Number(m); d = d === undefined ? lastDay(y, m) : Number(d);
+  return y >= 2020 && y <= 2050 && m >= 1 && m <= 12 && d >= 1 && d <= lastDay(y, m) ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
+}
+const fmtExp = x => { if (!x) return ""; const [y, m, d] = x.split("-"); return Number(d) === lastDay(Number(y), Number(m)) ? `${m}/${y}` : `${d}.${m}.${y}`; };
+const expDays = x => Math.round((Date.parse(x) - Date.parse(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }))) / 864e5);
+const expPill = x => { const n = expDays(x); return n < 0 ? `<span class="pill bad">abgelaufen</span>` : n <= 90 ? `<span class="pill warn">${n === 0 ? "läuft heute ab" : `noch ${n} ${n === 1 ? "Tag" : "Tage"}`}</span>` : ""; };
+// Foto auf dem Gerät verkleinern, damit es auch im Keller schnell hochlädt
+async function shrink(file) {
+  const u = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = u; await im.decode();
+    const k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", .82);
+  } catch { throw new Error("Dieses Bild kann nicht gelesen werden. Bitte nimm ein neues Foto auf."); } finally { URL.revokeObjectURL(u); }
 }
 function invDraftKey(areaId) { return `praxis.invdraft.${areaId}`; }
 async function openInventorySheet(areaId) {
@@ -664,23 +694,45 @@ async function openInventorySheet(areaId) {
   catch (e) { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; }
   if (n !== state.nav) return;
   const draft = JSON.parse(localStorage.getItem(invDraftKey(areaId)) || "{}");
-  const ctx = { S, qty: {}, com: draft.com || {} };
-  for (const a of S.articles) ctx.qty[a.id] = draft.qty && draft.qty[a.id] !== undefined ? draft.qty[a.id] : a.previous_qty;
+  const ctx = { S, qty: {}, com: draft.com || {}, exp: {}, bad: {}, pho: draft.pho || {}, busy: {}, perr: {} };
+  for (const a of S.articles) {
+    ctx.qty[a.id] = draft.qty && draft.qty[a.id] !== undefined ? draft.qty[a.id] : a.previous_qty;
+    ctx.exp[a.id] = draft.exp && draft.exp[a.id] !== undefined ? draft.exp[a.id] : a.previous_expiry;
+    // Der Server löscht nie unterschriebene Fotos nach sieben Tagen
+    if (ctx.pho[a.id] && Date.now() - Date.parse(ctx.pho[a.id].created_at) > 6 * 864e5) delete ctx.pho[a.id];
+  }
   drawInventory(ctx);
 }
 function drawInventory(ctx) {
   state.nav++;
   const { S } = ctx;
-  const save = () => localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com }));
+  const save = () => { if (!ctx.done) localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com, exp: ctx.exp, pho: ctx.pho })); };
   // Überlauf (Keller): nur zeigen, was dort liegt, zuletzt lag oder gerade hinzugefügt wurde
   const spill = S.area.overflow, filled = a => ![null, undefined, ""].includes(ctx.qty[a.id]);
   const shown = spill ? S.articles.filter(a => a.previous_qty || filled(a) && !(a.previous_qty === 0 && Number(ctx.qty[a.id]) === 0)) : S.articles, rest = spill ? S.articles.filter(a => !shown.includes(a)) : [];
   const isLow = a => a.min_qty !== null && filled(a) && Number(ctx.qty[a.id]) + (a.reserve_qty || 0) < Number(a.min_qty);
-  const missing = shown.filter(a => ctx.qty[a.id] === null || ctx.qty[a.id] === undefined || ctx.qty[a.id] === "").length;
+  // Nachweis: Ablaufdatum und Foto, solange etwas da ist. Unverändertes braucht vier Wochen lang kein neues Foto.
+  const proves = a => a.proof && filled(a) && Number(ctx.qty[a.id]) > 0;
+  const carried = a => a.photo_valid && Number(ctx.qty[a.id]) === a.previous_qty && ctx.exp[a.id] === a.previous_expiry;
+  const lacks = a => !filled(a) ? "Menge" : !proves(a) ? null : !ctx.exp[a.id] ? "Datum" : !ctx.pho[a.id] && !carried(a) ? "Foto" : null;
+  const open = shown.filter(lacks), missing = open.length, onlyQty = open.every(a => lacks(a) === "Menge"), busy = Object.keys(ctx.busy).length;
+  // Gleiche Regel wie photoCheck auf dem Server
+  const deviates = a => { const p = proves(a) && ctx.pho[a.id]; return !p ? [] : [p.ai_match === false && "Artikel", p.ai_qty !== null && Number(p.ai_qty) !== Number(ctx.qty[a.id]) && "Menge", p.ai_expiry && p.ai_expiry.slice(0, 7) !== (ctx.exp[a.id] || "").slice(0, 7) && "Ablaufdatum"].filter(Boolean); };
+  const proofRow = a => {
+    if (!proves(a)) return "";
+    const p = ctx.pho[a.id], dev = deviates(a), saw = p && [p.ai_qty !== null && `${p.ai_qty} ${a.unit}`, p.ai_expiry && `Ablauf ${fmtExp(p.ai_expiry)}`].filter(Boolean).join(", ");
+    const res = ctx.busy[a.id] ? "Foto wird geprüft …" : ctx.perr[a.id] ? `<span class="pill bad">${esc(ctx.perr[a.id])}</span>`
+      : !p ? carried(a) ? "Foto der letzten Zählung gilt noch" : ""
+      : dev.length ? `<span class="pill warn">${esc(dev.join(" und "))} prüfen</span> ${p.ai_match === false ? esc(p.ai_note || "Das Foto zeigt etwas anderes.") : `Auf dem Foto: ${esc(saw)}<button data-take="${a.id}">Übernehmen</button>`}`
+      : p.ai_qty !== null && p.ai_expiry ? `<span class="pill ok">Foto passt</span>` : `Foto gespeichert. ${saw ? `Erkannt: ${esc(saw)}. Den Rest bitte selbst prüfen.` : "Nicht automatisch lesbar, bitte selbst prüfen."}`;
+    return `<div class="proof"><input type="text" inputmode="numeric" data-exp="${a.id}" aria-label="Frühestes Ablaufdatum ${esc(a.name)}" placeholder="MM/JJJJ" value="${esc(ctx.bad[a.id] ?? fmtExp(ctx.exp[a.id]))}">
+      <button class="btn small ${p || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
+  };
   let html = header(S.area.name, S.last ? `Letzte Zählung ${fmtDT(S.last.signed_at)} · ${S.last.signed_by_name}` : "Erste Zählung", true);
   if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt (Verwaltung → Artikel).</div>`;
   else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd">Artikel hinzufügen</button>`;
   if (S.articles.length && !(spill && shown.length < 8)) html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
+  if (S.articles.some(a => a.proof)) html += `<p class="sub">Wo ein Foto verlangt wird: Trage das früheste Ablaufdatum ein und fotografiere alle Packungen, das Datum gut lesbar. Keine Patienten oder Unterlagen im Bild.</p><input type="file" id="cam" accept="image/*" capture="environment" hidden>`;
   let cat = null;
   for (const a of shown) {
     const head = (a.place ? a.place + ": " : "") + a.category;
@@ -688,18 +740,19 @@ function drawInventory(ctx) {
     const q = ctx.qty[a.id];
     const changed = a.previous_qty !== null && q !== null && q !== "" && Number(q) !== Number(a.previous_qty);
     const low = isLow(a);
-    html += `<div class="inv ${low ? "low" : changed ? "chg" : ""}" data-n="${esc((a.name + " " + a.category + " " + (a.place || "")).toLowerCase())}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${a.previous_qty !== null ? ` · vorher ${a.previous_qty}` : ""}${a.min_qty !== null ? ` · min. ${a.min_qty}` : ""}${a.reserve_qty ? ` · dazu ${a.reserve_qty} im ${esc(S.reserve_area)}` : ""}</small>
+    html += `<div class="inv ${low ? "low" : changed ? "chg" : ""}" data-row="${a.id}" data-n="${esc((a.name + " " + a.category + " " + (a.place || "")).toLowerCase())}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${a.previous_qty !== null ? ` · vorher ${a.previous_qty}` : ""}${a.min_qty !== null ? ` · min. ${a.min_qty}` : ""}${a.reserve_qty ? ` · dazu ${a.reserve_qty} im ${esc(S.reserve_area)}` : ""}</small>
       ${low ? `<div class="tagline"><span class="pill bad">unter Mindestbestand</span></div>` : ""}
-      ${changed || low ? `<input type="text" data-com="${a.id}" placeholder="Bemerkung" value="${esc(ctx.com[a.id] || "")}" >` : ""}</div>
-      <div class="qty"><button data-dec="${a.id}" aria-label="weniger">−</button><input type="number" inputmode="decimal" min="0" data-q="${a.id}" value="${q === null || q === undefined ? "" : q}"><button data-inc="${a.id}" aria-label="mehr">+</button></div></div>`;
+      ${changed || low || deviates(a).length ? `<input type="text" data-com="${a.id}" placeholder="Bemerkung" value="${esc(ctx.com[a.id] || "")}" >` : ""}</div>
+      <div class="qty"><button data-dec="${a.id}" aria-label="weniger">−</button><input type="number" inputmode="decimal" min="0" data-q="${a.id}" value="${q === null || q === undefined ? "" : q}"><button data-inc="${a.id}" aria-label="mehr">+</button></div>${proofRow(a)}</div>`;
   }
   if (cat !== null) html += `</div></section>`;
-  html += `<div class="bottombar"><div class="in"><button class="btn" id="inv-sign" ${missing || !S.articles.length ? "disabled" : ""}>${missing ? `Noch ${missing} Mengen eintragen` : spill && !shown.length ? "Nichts hier, mit PIN bestätigen" : "Mit PIN unterschreiben"}</button></div></div>`;
+  html += `<div class="bottombar"><div class="in"><button class="btn ${missing ? "sec" : ""}" id="inv-sign" ${!S.articles.length || busy && !missing ? "disabled" : ""}>${missing ? `Noch ${missing} ${onlyQty ? missing === 1 ? "Menge" : "Mengen" : "Artikel"} offen, zum nächsten` : busy ? "Foto wird geprüft …" : spill && !shown.length ? "Nichts hier, mit PIN bestätigen" : "Mit PIN unterschreiben"}</button></div></div>`;
   $app.innerHTML = html; document.body.classList.add("focus");
-  document.getElementById("back").onclick = () => { save(); go("inventur"); };
+  document.getElementById("back").onclick = () => { save(); ctx.live = null; go("inventur"); };
   const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); };
   const is = document.getElementById("isearch"); if (is) is.oninput = () => { ctx.search = is.value; filter(); }; filter();
-  const redraw = () => { save(); const y = scrollY; const f = document.activeElement?.dataset?.q; drawInventory(ctx); scrollTo(0, y); if (f) { const el = document.querySelector(`[data-q="${f}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
+  const redraw = () => { save(); const y = scrollY, d = document.activeElement?.dataset || {}, k = ["q", "exp", "com"].find(x => d[x]); drawInventory(ctx); scrollTo(0, y); if (k) { const el = document.querySelector(`[data-${k}="${d[k]}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
+  ctx.live = redraw;
   const add = document.getElementById("iadd"); if (add) add.onclick = () => {
     sheet(`<h2>Artikel hinzufügen</h2><input type="search" id="as2" aria-label="Artikel suchen" placeholder="Artikel suchen" style="margin-top:12px"><div class="list" style="margin-top:12px">${rest.map(a => `<button class="rowbtn" data-put="${a.id}" data-n="${esc((a.name + " " + a.category).toLowerCase())}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.category)}</span></span></button>`).join("")}</div><button class="btn sec" id="cl" style="margin-top:12px">Schließen</button>`);
     document.getElementById("cl").onclick = closeSheet;
@@ -709,15 +762,41 @@ function drawInventory(ctx) {
   on("[data-dec]", "click", e => { const id = e.currentTarget.dataset.dec; ctx.qty[id] = Math.max(0, Number(ctx.qty[id] || 0) - 1); redraw(); });
   on("[data-inc]", "click", e => { const id = e.currentTarget.dataset.inc; ctx.qty[id] = Number(ctx.qty[id] || 0) + 1; redraw(); });
   on("[data-q]", "change", e => { const id = e.currentTarget.dataset.q; ctx.qty[id] = e.currentTarget.value === "" ? null : Math.max(0, Number(e.currentTarget.value)); redraw(); });
+  // Ohne Neuzeichnen mitschreiben, damit ein fertig geprüftes Foto keine angefangene Eingabe verwirft
+  on("[data-q]", "input", e => { ctx.qty[e.currentTarget.dataset.q] = e.currentTarget.value === "" ? null : Math.max(0, Number(e.currentTarget.value)); save(); });
+  const readExp = el => { const id = el.dataset.exp; ctx.exp[id] = parseExp(el.value); ctx.bad[id] = !ctx.exp[id] && el.value.trim() ? el.value : undefined; };
+  on("[data-exp]", "input", e => { const m = /^(\d\d)(\d)$/.exec(e.currentTarget.value); if (m && e.inputType === "insertText") e.currentTarget.value = `${m[1]}/${m[2]}`; readExp(e.currentTarget); save(); });
+  on("[data-exp]", "change", e => { readExp(e.currentTarget); redraw(); });
+  on("[data-take]", "click", e => { const id = e.currentTarget.dataset.take, p = ctx.pho[id]; if (p.ai_qty !== null) ctx.qty[id] = Number(p.ai_qty); if (p.ai_expiry) { ctx.exp[id] = p.ai_expiry; ctx.bad[id] = undefined; } redraw(); });
+  const cam = document.getElementById("cam");
+  on("[data-shoot]", "click", e => { ctx.shoot = e.currentTarget.dataset.shoot; cam.value = ""; cam.click(); });
+  if (cam) cam.onchange = async () => {
+    const f = cam.files[0], id = ctx.shoot; if (!f) return;
+    const show = () => { save(); if (ctx.live && document.querySelector(`[data-row="${id}"]`)) ctx.live(); };
+    ctx.busy[id] = true; ctx.perr[id] = undefined; show();
+    try { ctx.pho[id] = await api("inventory_photo", { photo: { area_id: S.area.id, article_id: id, image: await shrink(f) } }); }
+    catch (x) { ctx.perr[id] = x.message; }
+    delete ctx.busy[id];
+    // Ein leeres Datum füllt das Foto vor, Eingetragenes bleibt stehen
+    const p = ctx.pho[id]; if (p && !ctx.exp[id] && !ctx.bad[id] && p.ai_expiry && p.ai_match !== false) ctx.exp[id] = p.ai_expiry;
+    show();
+  };
   on("[data-com]", "input", e => { ctx.com[e.currentTarget.dataset.com] = e.currentTarget.value; save(); });
   const b = document.getElementById("inv-sign"); if (b) b.onclick = async () => {
+    if (missing) {
+      if (ctx.search) { ctx.search = ""; redraw(); }
+      const row = document.querySelector(`[data-row="${open[0].id}"]`), w = lacks(open[0]); row.scrollIntoView({ block: "center" });
+      return row.querySelector(w === "Menge" ? "[data-q]" : w === "Datum" ? "[data-exp]" : "[data-shoot]").focus({ preventScroll: true });
+    }
+    const odd = shown.filter(a => deviates(a).length).length;
     const diff = shown.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
     const low = shown.filter(isLow).length;
     let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
-    pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${shown.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}`, staff,
-      confirm: "Mit deiner PIN bestätigst du, dass du die Mengen selbst gezählt hast.",
+    pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${shown.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}${odd ? ` · ${odd} ${odd === 1 ? "weicht" : "weichen"} vom Foto ab` : ""}`, staff,
+      confirm: "Mit deiner PIN bestätigst du, dass du Mengen und Ablaufdaten selbst geprüft hast.",
       submit: async (staffId, pin) => {
-        const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: shown.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null })) } });
+        const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: shown.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), comment: ctx.com[a.id] || null, expiry_date: ctx.exp[a.id] || null, photo_id: ctx.pho[a.id]?.id || null })) } });
+        ctx.done = true;
         localStorage.removeItem(invDraftKey(S.area.id));
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
       } });
@@ -1145,6 +1224,7 @@ function attention(D) {
     }
     for (const a of D.areas.filter(a => a.site_id === s.id && a.active)) {
       const c = D.counts.find(c => c.site_id === s.id && c.storage_area_name === a.name);
+      if (c?.photo_diff_count) add(true, `${c.photo_diff_count} Artikel ${c.photo_diff_count === 1 ? "weicht" : "weichen"} vom Foto ab`, `${s.name}, ${a.name}, gezählt ${fmtDT(c.signed_at)} von ${c.signed_by_name}`, "inventuren", `data-cnt="${c.id}"`);
       if (c?.below_min_count) add(false, `${c.below_min_count} Artikel unter Mindestbestand`, `${s.name}, ${a.name}, gezählt ${fmtDT(c.signed_at)}`, "inventuren", `data-cnt="${c.id}"`);
     }
     if (!D.devices.some(d => d.site_id === s.id && d.active)) add(false, `${s.name}: kein Gerät eingerichtet`, "Auf dem Praxisgerät unter Geräte einrichten", "geraete");
@@ -1152,6 +1232,7 @@ function attention(D) {
   }
   const nopin = D.staff.filter(p => p.active && !p.has_pin);
   if (nopin.length) add(false, `${nopin.length} Person(en) ohne PIN`, nopin.map(p => p.name).join(", "), "personen");
+  for (const l of D.expiring || []) add(expDays(l.expiry_date) < 0, `${l.article_name} ${expDays(l.expiry_date) < 0 ? "ist abgelaufen" : "läuft bald ab"}`, `${name(l.site_id)}, ${l.area}, früheste Packung ${fmtExp(l.expiry_date)}`, "inventuren", `data-cnt="${l.count_id}"`);
   if (!D.articles.length) add(false, "Noch keine Artikel für die Inventur", "Artikel anlegen und Lagerorten zuordnen", "artikel");
   return out.sort((a, b) => b.bad - a.bad);
 }
@@ -1295,9 +1376,10 @@ async function showCount(id, admin) {
     const { count: c, lines } = await api(admin ? "admin_inventory_detail" : "inventory_detail", { count_id: id }, { admin });
     sheet(`<h2>Inventur ${esc(c.storage_area_name)}</h2><p class="sub">KW ${esc(c.iso_week.split("-W")[1])} · ${fmtDT(c.signed_at)} · unterschrieben von ${esc(c.signed_by_name)}</p>
       <table><tr><th>Artikel</th><th>vorher</th><th>gezählt</th></tr>${lines.map(l => { const low = l.min_qty !== null && Number(l.counted_qty) < Number(l.min_qty); const ch = l.previous_qty !== null && Number(l.previous_qty) !== Number(l.counted_qty);
-        return `<tr><td>${esc(l.article_name)} <span class="sub">${esc(l.unit)}</span>${l.comment ? `<div class="sub small">${esc(l.comment)}</div>` : ""}</td><td>${l.previous_qty ?? "–"}</td><td style="${low ? "color:var(--bad);font-weight:600" : ch ? "font-weight:600" : ""}">${l.counted_qty}${low ? " ↓" : ""}</td></tr>`; }).join("")}</table>
+        return `<tr><td>${esc(l.article_name)} <span class="sub">${esc(l.unit)}</span>${l.comment ? `<div class="sub small">${esc(l.comment)}</div>` : ""}${l.expiry_date ? `<div class="sub small">Ablauf ${fmtExp(l.expiry_date)} ${expPill(l.expiry_date)}</div>` : ""}${l.photo ? `<div class="sub small">${l.photo_check === "abweichung" ? `<span class="pill warn">weicht ab</span> Auf dem Foto: ${esc([l.photo.ai_match === false && "anderer Artikel", l.photo.ai_qty !== null && `${l.photo.ai_qty} ${l.unit}`, l.photo.ai_expiry && `Ablauf ${fmtExp(l.photo.ai_expiry)}`].filter(Boolean).join(", "))}` : l.photo_check === "passt" ? `<span class="pill ok">Foto passt</span>` : "Foto nicht vollständig lesbar"}</div>${l.photo.url ? `<img class="shot" src="${esc(l.photo.url)}" alt="Foto ${esc(l.article_name)}" loading="lazy">` : ""}` : ""}</td><td>${l.previous_qty ?? "–"}</td><td style="${low ? "color:var(--bad);font-weight:600" : ch ? "font-weight:600" : ""}">${l.counted_qty}${low ? " ↓" : ""}</td></tr>`; }).join("")}</table>
       <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>`);
     document.getElementById("cl").onclick = closeSheet;
+    on(".shot", "click", e => e.currentTarget.classList.toggle("big"), $sheet);
   } catch (e) { alertSheet(e.message); }
 }
 function articleSheet(a) {
@@ -1314,6 +1396,7 @@ function articleSheet(a) {
     <table>${D.areas.filter(x => x.active && (!x.overflow_of || mine.some(m => m.storage_area_id === x.id))).map(ar => { const l = mine.find(m => m.storage_area_id === ar.id);
       return `<tr><td><label class="row"><input type="checkbox" data-la="${ar.id}" ${l ? "checked" : ""}> ${esc(siteName(ar.site_id))} – ${esc(ar.name)}</label><input type="text" data-lpl="${ar.id}" list="places" placeholder="Platz (optional)" value="${esc(l?.place || "")}" style="min-height:42px;margin-top:4px"></td><td><input type="number" inputmode="decimal" data-lmin="${ar.id}" placeholder="Min." value="${l?.min_qty ?? ""}" style="width:80px"></td><td><input type="number" inputmode="decimal" data-ltgt="${ar.id}" placeholder="Soll" value="${l?.target_qty ?? ""}" style="width:80px"></td></tr>`; }).join("")}</table><datalist id="places">${[...new Set(D.article_locations.map(l => l.place).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
     ${D.areas.some(x => x.active && x.overflow_of) ? `<p class="sub">Vorratslager wie der Keller stehen hier nicht. Dort lassen sich alle Artikel ihres Hauptorts zählen.</p>` : ""}
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="apr" ${a?.proof ? "checked" : ""}> Ablaufdatum und Foto beim Zählen</label>
     ${a ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="aa" ${a.active ? "checked" : ""}> aktiv</label>` : ""}
     <button class="btn" id="asv" style="margin-top:14px">Speichern</button>${a ? "" : `<button class="btn sec" id="asn" style="margin-top:8px">Speichern und nächsten anlegen</button>`}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
   document.getElementById("cl").onclick = closeSheet;
@@ -1324,7 +1407,7 @@ function articleSheet(a) {
     try {
       await api("admin_article_upsert", { article: { id: a?.id, name: document.getElementById("an").value, category: document.getElementById("ac").value,
         unit: document.getElementById("au").value, pack_size: document.getElementById("ap").value, supplier: document.getElementById("as").value,
-        active: a ? document.getElementById("aa").checked : true, locations } }, { admin: true });
+        active: a ? document.getElementById("aa").checked : true, proof: document.getElementById("apr").checked, locations } }, { admin: true });
       adm.data = await api("admin_overview", {}, { admin: true });
       if (next) { const cat = document.getElementById("ac").value; articleSheet(null); document.getElementById("ac").value = cat; locations.forEach(l => { const c = $sheet.querySelector(`[data-la="${l.storage_area_id}"]`); if (c) c.checked = true; }); document.getElementById("an").focus(); }
       else { closeSheet(); drawAdmin(); }
