@@ -139,7 +139,7 @@ li:last-child .step .dot::after{display:none}
 .bottombar .in{max-width:724px;margin:0 auto}
 
 /* Formulare */
-input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=time],select,textarea{width:100%;min-height:48px;border:1px solid #CFC7C2;border-radius:10px;padding:10px 13px;background:#fff;font-size:16px}
+input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=time],input[type=date],select,textarea{width:100%;min-height:48px;border:1px solid #CFC7C2;border-radius:10px;padding:10px 13px;background:#fff;font-size:16px}
 select{appearance:none;padding-right:38px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236B6563' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 13px center}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink);flex:none;margin:0}
 textarea{min-height:88px;resize:vertical}
@@ -274,6 +274,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
   .adnav button{background:none;padding:0 14px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.notes .rowbtn{align-items:flex-start;cursor:default}
+.notes .pill{margin-top:2px}
+.notes p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.print-head{display:none}
+@media print{
+  @page{size:A4;margin:16mm}
+  body{background:#fff}
+  body.haspaper #app,body.haspaper #tabs,.noprint,.sheet .btn{display:none!important}
+  .sheet-bg{position:static;background:none;display:block;padding:0;backdrop-filter:none}
+  .sheet{position:static;max-height:none;overflow:visible;box-shadow:none;border-radius:0;padding:0;width:auto;max-width:none;animation:none}
+  .print-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:13px}
+  .print-head img{height:34px}
+  tr{break-inside:avoid} thead{display:table-header-group}
+  .sheet table{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -293,6 +308,7 @@ const $app = document.getElementById("app"), $tabs = document.getElementById("ta
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmtTime = iso => new Date(iso).toLocaleTimeString("de-DE", { timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit" });
 const fmtDate = d => new Date(d.length === 10 ? d + "T12:00:00Z" : d).toLocaleDateString("de-DE", { timeZone:"Europe/Berlin", weekday:"long", day:"numeric", month:"long" });
+const fmtDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("de-DE", { weekday:"short", day:"numeric", month:"long", year:"numeric" });
 const fmtDT = iso => new Date(iso).toLocaleString("de-DE", { timeZone:"Europe/Berlin", day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit" });
 const KIND = { open:"Öffnen", close:"Schließen" }, VAR = { full:"Voll", normal:"Normal" };
 const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
@@ -350,6 +366,11 @@ function sheet(html) {
   $sheet.innerHTML = `<div class="sheet-bg"><div class="sheet ${neu ? "neu" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
   $sheet.querySelector(".sheet-bg").addEventListener("click", e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); });
 }
+// Druckansicht: Der Browser macht daraus Papier oder PDF
+const printHead = () => `<div class="print-head"><img src="logo.webp" alt="Derma Luma Aesthetics"><span>Praxisbetrieb, ausgegeben am ${fmtDT(new Date().toISOString())}</span></div>`;
+const printBtn = `<button class="btn sec" id="prn" style="margin-top:8px">Drucken oder als PDF sichern</button>`;
+function armPrint() { const b = document.getElementById("prn"); if (b) b.onclick = () => { document.body.classList.add("haspaper"); window.print(); }; }
+addEventListener("afterprint", () => document.body.classList.remove("haspaper"));
 function closeSheet() { $sheet.innerHTML = ""; state.key = null; stopCam(); }
 function on(sel, ev, fn, root = document) { root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
 
@@ -517,16 +538,17 @@ function drawToday() {
       cta: "Lagerorte zählen", text: `Noch offen: ${act.filter(a => !a.done_this_week).map(a => a.name).join(", ")}.` });
   }
   steps.push(check("close"));
-  const by = id => steps.find(s => s.id === id), off = occ || !T.suggested.isWorkday;
+  const by = id => steps.find(s => s.id === id), off = occ || !T.suggested.isWorkday, shut = occ ? occ.reason : T.closed;
   const [ch, cm] = (T.hours?.close_time || "18:00").split(":").map(Number), late = h >= ch - 1;
   let next = null;
   if (!off || T.runs.length) next = !by("open").done && !late ? by("open") : by("inv") && !by("inv").done && !late ? by("inv") : !by("close").done ? by("close") : null;
   const site = T.site.code === "RH" ? "rhaunen" : "karlsruhe";
   let html = `<div class="hero" style="background-image:url(raum-${site}.webp)"><img src="logo.webp" alt="Derma Luma Aesthetics"><h1>${h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend"}</h1><p>${fmtDate(T.date)}, ${esc(T.site.name)}</p></div><div class="cols heute"><div>`;
   html += next ? `<div class="next"><div class="lab">${next.part ? "Angefangen" : "Als Nächstes"}</div><h2>${next.title}</h2><p>${esc(next.text)}</p><button class="btn" ${next.attr}>${next.cta}</button></div>`
-    : off && !T.runs.length ? `<div class="next"><div class="lab">Heute</div><h2>Kein Arbeitstag</h2><p style="margin:0">${occ ? esc(occ.reason) + "." : "Laut Plan ist an diesem Standort heute geschlossen."} Checklisten kannst du unten trotzdem öffnen.</p></div>`
+    : off && !T.runs.length ? `<div class="next"><div class="lab">Heute</div><h2>Kein Arbeitstag</h2><p style="margin:0">${shut ? esc(shut) + "." : "Laut Plan ist an diesem Standort heute geschlossen."} Checklisten kannst du unten trotzdem öffnen.</p></div>`
     : `<div class="next ready"><div class="lab">Heute</div><h2>Alles erledigt</h2><p>Die Praxis ist geschlossen und unterschrieben.</p></div>`;
   html += `<div class="block">Ablauf heute</div><ul class="steps">${steps.map(s => `<li><button class="step ${s.done ? "done" : s === next ? "now" : s.part ? "part" : ""}" ${s.attr}><span class="dot"><i>${s.done ? ic("check") : ""}</i></span><span class="tx"><b>${s.title}</b><span class="sub">${esc(s.sub)}</span></span>${ic("go", "go")}</button></li>`).join("")}</ul></div><div>`;
+  html += notesHtml(T.notes || []);
   html += `<div class="block">Wie geht das?</div><button class="ask" data-tabgo="wissen">${ic("search")}<span>In ${state.kb ? state.kb.length + " " : ""}Anleitungen suchen</span></button>`;
   if (state.kb?.length) html += `<div class="chips">${state.kb.slice(0, 4).map(a => `<button data-kb="${esc(a.slug)}">${esc(a.title)}</button>`).join("")}</div>`;
   html += `<div class="block">Heute unterschrieben</div>` + (T.runs.length ? `<div class="list">${[...T.runs].reverse().map(r => `<button class="rowbtn" data-run="${esc(r.id)}"><span class="grow"><b>${esc(r.template_name)}</b><br><span class="sub">${esc(r.signed_by_name)}, ${fmtTime(r.signed_at)} Uhr${r.corrects_run_id ? ", Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">vollständig</span>`}</button>`).join("")}</div>` : `<p class="sub" style="margin:0">Noch nichts. Jede unterschriebene Checkliste steht hier mit Name und Uhrzeit.</p>`);
@@ -535,6 +557,51 @@ function drawToday() {
   on("[data-tabgo]", "click", e => { state.focus = e.currentTarget.dataset.tabgo === "wissen"; go(e.currentTarget.dataset.tabgo); });
   on("[data-run]", "click", e => showRun(e.currentTarget.dataset.run, false));
   on("[data-kb]", "click", e => showKbBySlug(e.currentTarget.dataset.kb));
+  document.getElementById("nadd").onclick = () => noteSheet();
+  on("[data-ndone]", "click", e => noteDone(T.notes.find(n => n.id === e.currentTarget.dataset.ndone)));
+}
+
+// ======================= Notizen fürs Team =======================
+const NOTE = { info: ["Info", ""], task: ["Aufgabe", "warn"], defect: ["Defekt", "bad"] };
+const when = iso => { const d = new Date(iso).toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" }); return d === new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" }) ? `heute, ${fmtTime(iso)} Uhr` : fmtDate(d); };
+function notesHtml(ns) {
+  return `<div class="block">Notizen fürs Team<span>${ns.length || ""}</span></div>${ns.length ? `<div class="list notes" style="margin-bottom:10px">${ns.map(n => `<div class="rowbtn"><span class="grow"><p>${esc(n.body)}</p><span class="sub">${NOTE[n.kind][0]} von ${esc(n.created_by_name)}, ${when(n.created_at)}</span></span><button class="btn small sec" style="width:auto" data-ndone="${esc(n.id)}">${n.kind === "info" ? "Gelesen" : "Erledigt"}</button></div>`).join("")}</div>` : ""}<button class="ask" id="nadd"><span>Notiz für die nächste Schicht schreiben</span></button>`;
+}
+const nameChips = ps => `<div class="chips" id="nwho" style="margin-top:6px">${ps.map(p => `<button data-w="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>`;
+function noteSheet(kind = "") {
+  const T = state.today, d = state.noteDraft || (state.noteDraft = { body: "" }); let who = ""; d.kind = kind || d.kind;
+  if (!T.staff.length) return alertSheet("Dafür muss zuerst jemand mit PIN angelegt sein.");
+  sheet(`<h2>Notiz fürs Team</h2><p class="sub">Steht auf „Heute“, bis sie jemand abhakt.</p>
+    <div class="chips" id="nkind">${Object.entries({ info: "Nur zur Info", task: "Bitte erledigen", defect: "Etwas ist kaputt" }).map(([k, l]) => `<button data-nk="${k}" class="${d.kind === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <label class="f" for="nb">Worum geht es?</label><textarea id="nb" rows="3" maxlength="500" placeholder="z. B. Drucker zieht kein Papier ein">${esc(d.body)}</textarea>
+    <p class="sub small" style="margin:6px 0 0">Bitte keine Namen von Patienten.</p>
+    <label class="f">Wer schreibt?</label>${nameChips(T.staff)}
+    <div class="err" id="nerr" hidden style="margin-top:12px"></div>
+    <button class="btn" id="nsave" style="margin-top:16px">Notiz speichern</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+  const nb = document.getElementById("nb"), er = document.getElementById("nerr"), sv = document.getElementById("nsave"), bad = m => { er.textContent = m; er.hidden = false; };
+  const pick = (sel, el) => { $sheet.querySelectorAll(sel).forEach(x => x.classList.toggle("on", x === el)); er.hidden = true; };
+  nb.oninput = () => { d.body = nb.value; er.hidden = true; };
+  on("[data-nk]", "click", e => { d.kind = e.currentTarget.dataset.nk; pick("[data-nk]", e.currentTarget); }, $sheet);
+  on("[data-w]", "click", e => { who = e.currentTarget.dataset.w; pick("[data-w]", e.currentTarget); }, $sheet);
+  document.getElementById("cl").onclick = closeSheet;
+  sv.onclick = async () => {
+    if (!d.kind) return bad("Bitte oben wählen, worum es geht.");
+    if (nb.value.trim().length < 3) { nb.focus(); return bad("Bitte schreib kurz, worum es geht."); }
+    if (!who) return bad("Bitte tippe auf deinen Namen.");
+    sv.disabled = true;
+    try { T.notes = (await api("note_add", { note: { kind: d.kind, body: nb.value, staff_id: who } })).notes; state.noteDraft = null; closeSheet(); if (state.tab === "heute") drawToday(); }
+    catch (e) { sv.disabled = false; bad(e.message); }
+  };
+}
+function noteDone(n) {
+  const T = state.today; if (!n) return;
+  sheet(`<h2>${n.kind === "info" ? "Gelesen von" : "Erledigt von"}</h2><p class="sub">${esc(n.body)}</p>${nameChips(T.staff)}<div class="err" id="nerr" hidden style="margin-top:12px"></div><button class="btn sec" id="cl" style="margin-top:16px">Abbrechen</button>`);
+  document.getElementById("cl").onclick = closeSheet;
+  on("[data-w]", "click", async e => {
+    const bs = $sheet.querySelectorAll("[data-w]"); bs.forEach(b => { b.disabled = true; }); e.currentTarget.classList.add("on");
+    try { T.notes = (await api("note_done", { note: { id: n.id, staff_id: e.currentTarget.dataset.w } })).notes; closeSheet(); if (state.tab === "heute") drawToday(); }
+    catch (x) { bs.forEach(b => { b.disabled = false; b.classList.remove("on"); }); const er = document.getElementById("nerr"); if (er) { er.textContent = x.message; er.hidden = false; } }
+  }, $sheet);
 }
 
 // ======================= Checkliste =======================
@@ -605,13 +672,14 @@ function signSheet(ctx) {
         items: ctx.tpl.items.map(i => ({ item_id: i.id, status: ctx.answers[i.id].status, value: ctx.answers[i.id].value ?? null, comment: ctx.answers[i.id].comment || null })),
       }});
       localStorage.removeItem(draftKey(ctx.tpl.id));
-      doneSheet(`${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}`, "heute");
+      doneSheet(`${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}`, "heute", ctx.kind === "close");
     } });
 }
-function doneSheet(text, backTab) {
+function doneSheet(text, backTab, note) {
   sheet(`<div class="big">${ic("check")}</div><h2 class="center">Unterschrieben</h2><p class="sub center">${text}</p>
-    <button class="btn" id="fin">Fertig</button>`);
+    <button class="btn" id="fin">Fertig</button>${note ? `<button class="btn sec" id="fnote" style="margin-top:8px">Notiz für morgen schreiben</button>` : ""}`);
   document.getElementById("fin").onclick = () => { closeSheet(); go(backTab); };
+  if (note) document.getElementById("fnote").onclick = () => { closeSheet(); go(backTab); noteSheet(); };
 }
 function alertSheet(msg) { sheet(`<p>${esc(msg)}</p><button class="btn" id="okx">OK</button>`); document.getElementById("okx").onclick = closeSheet; }
 
@@ -620,11 +688,11 @@ async function showRun(id, admin, redo) {
   try {
     const { run, items } = await api(admin ? "admin_run_detail" : "run_detail", { run_id: id }, { admin });
     const nd = items.filter(i => i.status !== "done"), list = xs => `<table>${xs.map(i => `<tr><td style="width:32px;color:var(${i.status === "done" ? "--ok" : "--bad"})">${ic(i.status === "done" ? "check" : "x")}</td><td>${esc(i.text)}${i.value != null ? ` <b>${esc(i.value)}</b>` : ""}${i.comment ? `<div class="small" style="color:var(--bad)">${esc(i.comment)}</div>` : ""}</td></tr>`).join("")}</table>`;
-    sheet(`<h2>${esc(run.template_name)}</h2><p class="sub">${fmtDate(run.business_date)}, unterschrieben von ${esc(run.signed_by_name)} um ${fmtTime(run.signed_at)} Uhr${run.corrects_run_id ? " (Korrektur)" : ""}. Vorlage v${run.template_version}</p>
+    sheet(`${printHead()}<h2>${esc(run.template_name)}</h2><p class="sub">${fmtDay(run.business_date)}, unterschrieben von ${esc(run.signed_by_name)} um ${fmtTime(run.signed_at)} Uhr${run.corrects_run_id ? " (Korrektur)" : ""}. Vorlage v${run.template_version}</p>
       ${run.override_reason ? `<div class="note">Andere Variante als vorgeschlagen (${VAR[run.variant]} statt ${VAR[run.suggested_variant]}): ${esc(run.override_reason)}</div>` : ""}
       ${nd.length ? `<div class="block">Offen geblieben<span>${nd.length}</span></div>${list(nd)}<div class="block">Erledigt<span>${items.length - nd.length}</span></div>` : ""}${list(items.filter(i => i.status === "done"))}
-      <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${redo ? `<button class="btn sec" id="redo" style="margin-top:8px">Korrigieren und neu unterschreiben</button>` : ""}`);
-    document.getElementById("cl").onclick = closeSheet;
+      <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${admin ? printBtn : ""}${redo ? `<button class="btn sec" id="redo" style="margin-top:8px">Korrigieren und neu unterschreiben</button>` : ""}`);
+    document.getElementById("cl").onclick = closeSheet; armPrint();
     if (redo) document.getElementById("redo").onclick = () => { closeSheet(); startChecklist(redo); };
   } catch (e) { alertSheet(e.message); }
 }
@@ -1465,11 +1533,11 @@ function attention(D) {
   }
   for (const r of live(D.runs, "corrects_run_id").filter(r => r.business_date >= from && r.not_done_count)) add(false, `${r.not_done_count} Punkt(e) nicht erledigt`, `${r.template_name}, ${name(r.site_id)}, ${fmtDate(r.business_date)}, ${r.signed_by_name}`, "protokoll", `data-run="${r.id}"`);
   for (const s of D.sites) {
-    const runs = D.runs.filter(r => r.site_id === s.id), first = runs.map(r => r.business_date).sort()[0], hrs = D.hours.filter(h => h.site_id === s.id);
-    if (!first && hrs.length) add(false, `${s.name}: noch keine Checkliste unterschrieben`, "Die Protokolle beginnen mit der ersten Unterschrift", "protokoll");
+    const runs = D.runs.filter(r => r.site_id === s.id), first = s.live_from, hrs = D.hours.filter(h => h.site_id === s.id);
+    // Fehlendes zählt erst ab der Freigabe, vorher ist alles Aufbau und Probe
     if (first) for (let n = 1; n <= 7; n++) {
       const d = back(n), wd = new Date(d + "T12:00:00Z").getUTCDay();
-      if (d < first || !hrs.some(h => h.weekday === wd) || D.occupancy.some(o => o.site_id === s.id && o.weekday === wd)) continue;
+      if (d < first || !hrs.some(h => h.weekday === wd) || D.occupancy.some(o => o.site_id === s.id && o.weekday === wd) || (D.closed_days || []).some(c => c.site_id === s.id && c.date === d)) continue;
       const miss = ["open", "close"].filter(k => !runs.some(r => r.business_date === d && r.kind === k));
       if (miss.length) add(true, `${miss.map(k => KIND[k]).join(" und ")} nicht unterschrieben`, `${s.name}, ${fmtDate(d)}`, "protokoll");
     }
@@ -1481,6 +1549,7 @@ function attention(D) {
     if (!D.devices.some(d => d.site_id === s.id && d.active)) add(false, `${s.name}: kein Gerät eingerichtet`, "Auf dem Praxisgerät unter Geräte einrichten", "geraete");
     if (!s.sumup_merchant_code) add(false, `${s.name}: SumUp noch nicht verbunden`, "Händlercode unter Standorte eintragen", "standorte");
   }
+  for (const n of (D.notes || []).filter(n => !n.done_at && n.kind !== "info")) add(n.kind === "defect", n.kind === "defect" ? "Defekt gemeldet" : "Offene Aufgabe", `${n.body.slice(0, 90)}${n.body.length > 90 ? " …" : ""} (${name(n.site_id)}, ${n.created_by_name}, ${when(n.created_at)})`, "notizen");
   const nopin = D.staff.filter(p => p.active && !p.has_pin);
   if (nopin.length) add(false, `${nopin.length} Person(en) ohne PIN`, nopin.map(p => p.name).join(", "), "personen");
   for (const l of D.expiring || []) add(expDays(l.expiry_date) < 0, `${l.article_name} ${expDays(l.expiry_date) < 0 ? "ist abgelaufen" : "läuft bald ab"}`, `${name(l.site_id)}, ${l.area}, früheste Packung ${fmtExp(l.expiry_date)}`, "inventuren", `data-cnt="${l.count_id}"`);
@@ -1516,7 +1585,7 @@ $app.addEventListener("input", () => { adm.dirty = true; });
 function drawAdmin() {
   adm.dirty = false;
   setTabs();
-  const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"]];
+  const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["notizen","Notizen"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"],["freigabe","Freigabe"]];
   let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k || adm.view === "mengen" && k === "artikel" ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
   const siteName = id => D.sites.find(s => s.id === id)?.name || "–";
   if (adm.view === "ueberblick") {
@@ -1525,10 +1594,25 @@ function drawAdmin() {
       <div class="block">Braucht deine Aufmerksamkeit<span>${A.length || ""}</span></div>${A.length ? `<div class="list">${A.map(a => `<button class="alert" ${a.attr || `data-v="${a.view}"`}><i class="${a.bad ? "bad" : ""}"></i><span class="grow"><b>${esc(a.title)}</b><br><span class="sub">${esc(a.sub)}</span></span></button>`).join("")}</div>` : `<div class="empty">${ic("check")}<b>Alles in Ordnung</b>In den letzten 7 Tagen ist nichts aufgefallen.</div>`}`;
   }
   if (adm.view === "protokoll") {
-    html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
+    html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><button class="btn sec" id="mon" style="margin-top:10px">Monatsprotokoll drucken</button><div class="list" style="margin-top:10px">`;
     const runs = D.runs.filter(r => !adm.site || r.site_id === adm.site);
     html += runs.map(r => `<button class="rowbtn" data-run="${r.id}"><span style="flex:1"><b>${esc(r.template_name)}</b><br><span class="sub">${siteName(r.site_id)} · ${fmtDT(r.signed_at)} · ${esc(r.signed_by_name)}${r.override_reason ? " · Variante abweichend" : ""}${r.corrects_run_id ? " · Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">ok</span>`}</button>`).join("") || `<p class="sub">Noch keine Protokolle.</p>`;
     html += `</div>`;
+  }
+  if (adm.view === "notizen") {
+    const ns = [...(D.notes || [])].sort((a, b) => !!a.done_at - !!b.done_at);
+    html += ns.length ? `<div class="list notes">${ns.map(n => `<div class="rowbtn"><span class="grow"><p>${esc(n.body)}</p><span class="sub">${siteName(n.site_id)}, ${esc(n.created_by_name)}, ${when(n.created_at)}${n.done_at ? `<br>${n.kind === "info" ? "Gelesen" : "Erledigt"} von ${esc(n.done_by_name)}, ${when(n.done_at)}` : ""}</span></span><span class="pill ${n.done_at ? "ok" : NOTE[n.kind][1]}">${NOTE[n.kind][0]}</span></div>`).join("")}</div>` : `<div class="empty">${ic("check")}<b>Noch keine Notizen</b>Das Team schreibt sie auf „Heute“, abgehakt wird auch dort.</div>`;
+  }
+  if (adm.view === "freigabe") {
+    const td = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
+    html += `<p class="sub">Solange nichts freigegeben ist, meldet die App keine fehlenden Checklisten und schickt keine Erinnerungen. Ausprobieren geht trotzdem.</p>` + D.sites.map(s => {
+      const on = s.live_from && s.live_from <= td;
+      return `<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(s.name)}</h2><span class="pill ${on ? "ok" : ""}">${on ? "Freigegeben" : s.live_from ? "Ab " + esc(s.live_from.split("-").reverse().join(".")) : "Im Aufbau"}</span></div>
+        <label class="f" for="lf-${s.id}">Das Team arbeitet damit ab</label><input type="date" id="lf-${s.id}" value="${esc(s.live_from || "")}">
+        <label class="f" for="le-${s.id}">Erinnerungen per E-Mail an</label><input type="email" id="le-${s.id}" value="${esc(s.reminder_email || D.me || "")}" placeholder="Leer lassen für keine E-Mails">
+        <p class="sub small">Es kommt nur eine E-Mail, wenn etwas offen ist: Öffnen fehlt nach 30 Minuten, Schließen oder Tagesabschluss fehlt nach einer Stunde, ein Punkt wurde nicht erledigt, die Inventur fehlt am letzten Arbeitstag der Woche. Geprüft wird stündlich.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" style="width:auto" data-rel="${s.id}">${s.live_from ? "Speichern" : "Freigeben"}</button><button class="btn small sec" style="width:auto" data-rtest="${s.id}">Testmail schicken</button>${s.live_from ? `<button class="btn small sec" style="width:auto" data-unrel="${s.id}">Freigabe zurücknehmen</button>` : ""}</div></div>`;
+    }).join("");
   }
   if (adm.view === "abschluesse") {
     html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
@@ -1589,6 +1673,10 @@ function drawAdmin() {
         <div style="overflow-x:auto"><table>${[1,2,3,4,5,6,0].map(d => { const x = h.find(y => y.weekday === d); return `<tr><td style="width:40px">${WD[d]}</td><td><label class="row"><input type="checkbox" data-hd="${s.id}:${d}" ${x ? "checked" : ""}><span class="wide">Arbeitstag</span></label></td><td><input type="time" data-ho="${s.id}:${d}" value="${x ? x.open_time.slice(0,5) : "09:00"}"></td><td><input type="time" data-hc="${s.id}:${d}" value="${x ? x.close_time.slice(0,5) : "18:00"}"></td></tr>`; }).join("")}</table></div>
         <button class="btn small" data-hs="${s.id}" style="margin-top:10px">Arbeitstage speichern</button>
         <div class="row" style="margin-top:12px;gap:6px"><input type="text" data-newarea="${s.id}" placeholder="Neuer Lagerort, z. B. Kühlschrank"><button class="btn small sec" data-addarea="${s.id}">Hinzufügen</button></div>
+        <div class="block">Schließtage</div><p class="sub" style="margin:0 0 8px">Feiertage kennt die App selbst${(x => x ? `, als Nächstes ${esc(x.reason)} am ${fmtDate(x.date)}` : "")((D.closed_days || []).find(c => c.site_id === s.id && c.holiday && c.date > new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" })))}. Hier trägst du Urlaub und Brückentage ein.</p>
+        ${(D.closures || []).filter(c => c.site_id === s.id && c.to_date >= new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" })).map(c => `<div class="row" style="padding:6px 0"><span class="grow"><b>${esc(c.reason)}</b><br><span class="sub">${fmtDay(c.from_date)}${c.to_date !== c.from_date ? ` bis ${fmtDay(c.to_date)}` : ""}</span></span><button class="btn small sec" style="width:auto" data-cdel="${c.id}">Entfernen</button></div>`).join("")}
+        <div class="row" style="gap:8px"><label class="grow small">Von<input type="date" id="cf-${s.id}"></label><label class="grow small">Bis<input type="date" id="ct-${s.id}"></label></div>
+        <div class="row" style="gap:6px;margin-top:8px"><input type="text" id="cr-${s.id}" maxlength="80" aria-label="Grund" placeholder="Grund, z. B. Betriebsurlaub"><button class="btn small sec" style="width:auto" data-cadd="${s.id}">Eintragen</button></div>
         <label class="f">SumUp-Händlercode</label><input type="text" data-smc="${s.id}" value="${esc(s.sumup_merchant_code || "")}" placeholder="z. B. MH4H92C7">
         <label class="f">SumUp-Konten dieses Standorts (nur nötig, wenn sich Standorte einen Händlercode teilen)</label><input type="text" data-smu="${s.id}" value="${esc((s.sumup_users || []).join(", "))}" placeholder="E-Mails, mit Komma getrennt">
         <button class="btn small sec" data-sms="${s.id}" style="margin-top:10px">SumUp speichern</button></div>`;
@@ -1611,6 +1699,14 @@ function drawAdmin() {
     try { const r = await api("admin_site_sumup_set", { site: { id, merchant_code: document.querySelector(`[data-smc="${id}"]`).value, users: document.querySelector(`[data-smu="${id}"]`).value } }, { admin: true });
       alertSheet(r.key_present ? "Gespeichert. Der SumUp-Schlüssel ist hinterlegt." : "Gespeichert. Der SumUp-Schlüssel fehlt noch in den Projekt-Secrets (SUMUP_API_KEY)."); renderAdmin(); } catch (x) { alertSheet(x.message); }
   });
+  const val = id => document.getElementById(id).value, run = async (f, msg) => { try { await f(); if (msg) alertSheet(msg); renderAdmin(); } catch (x) { alertSheet(x.message); } };
+  const rel = (id, live_from, msg) => run(() => api("admin_site_release", { site: { id, live_from, reminder_email: val("le-" + id) } }, { admin: true }), msg);
+  on("[data-rel]", "click", e => { const id = e.currentTarget.dataset.rel, d = val("lf-" + id); d ? rel(id, d, "Gespeichert.") : alertSheet("Bitte zuerst das Datum wählen, ab dem das Team damit arbeitet."); });
+  on("[data-unrel]", "click", e => rel(e.currentTarget.dataset.unrel, null, "Zurückgenommen. Es gehen keine Erinnerungen mehr raus."));
+  on("[data-rtest]", "click", async e => { const b = e.currentTarget, id = b.dataset.rtest; b.disabled = true; try { await api("admin_reminder_test", { site: { id, reminder_email: val("le-" + id) } }, { admin: true }); alertSheet(`Testmail ist unterwegs an ${val("le-" + id)}.`); } catch (x) { alertSheet(x.message); } b.disabled = false; });
+  on("[data-cadd]", "click", e => { const id = e.currentTarget.dataset.cadd; run(() => api("admin_closure_add", { closure: { site_id: id, from_date: val("cf-" + id), to_date: val("ct-" + id), reason: val("cr-" + id) } }, { admin: true })); });
+  on("[data-cdel]", "click", e => { const id = e.currentTarget.dataset.cdel; run(() => api("admin_closure_delete", { id }, { admin: true })); });
+  const mon = document.getElementById("mon"); if (mon) mon.onclick = () => monthSheet();
   on("[data-cnt]", "click", e => showCount(e.currentTarget.dataset.cnt, true));
   const lonly = document.getElementById("lonly"); if (lonly) lonly.onchange = () => { adm.onlyOpen = lonly.checked; drawAdmin(); };
   on("[data-lev] input", "change", async e => {
@@ -1646,15 +1742,38 @@ function drawAdmin() {
     try { await api("admin_site_hours_set", { site_id: sid, hours }, { admin: true }); alertSheet("Gespeichert."); renderAdmin(); } catch (x) { alertSheet(x.message); }
   });
 }
+// Semikolon und Dezimalkomma, damit das deutsche Excel die Datei direkt richtig öffnet
+function saveCsv(name, rows) {
+  const cell = v => { if (v === null || v === undefined) return ""; if (typeof v === "number" || /^-?\d+(\.\d+)?$/.test(v)) return String(Number(v)).replace(".", ","); const t = /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v); return `"${t.replace(/"/g, '""')}"`; };
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Ein Monat auf einer Seite: wer hat wann geöffnet und geschlossen, was blieb offen
+function monthSheet(month, site) {
+  const D = adm.data, months = [...new Set(D.runs.map(r => r.business_date.slice(0, 7)))].sort().reverse();
+  if (!months.length) return alertSheet("Noch keine Protokolle.");
+  month = month || months[0]; site = site || adm.site || D.sites.find(s => D.runs.some(r => r.site_id === s.id))?.id || D.sites[0].id;
+  const rs = D.runs.filter(r => r.site_id === site && r.business_date.startsWith(month)), old = new Set(rs.map(r => r.corrects_run_id)), cur = rs.filter(r => !old.has(r.id));
+  const title = new Date(month + "-15T12:00:00Z").toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const cell = (d, k) => cur.filter(r => r.business_date === d && r.kind === k).map(r => `${esc(r.signed_by_name)}, ${fmtTime(r.signed_at)}${r.not_done_count ? `<br><span style="color:var(--bad)">${r.not_done_count} offen geblieben</span>` : ""}${r.corrects_run_id ? "<br>korrigiert" : ""}`).join("<br>") || "–";
+  sheet(`${printHead()}<div class="noprint row" style="gap:8px;margin-bottom:14px"><select id="ms" aria-label="Standort">${D.sites.map(s => `<option value="${s.id}" ${s.id === site ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><select id="mm" aria-label="Monat">${months.map(m => `<option value="${m}" ${m === month ? "selected" : ""}>${new Date(m + "-15T12:00:00Z").toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</option>`).join("")}</select></div>
+    <h2>Checklisten ${title}</h2><p class="sub">${esc(D.sites.find(s => s.id === site).name)}</p>
+    ${cur.length ? `<table><thead><tr><th>Tag</th><th>Geöffnet</th><th>Geschlossen</th></tr></thead><tbody>${[...new Set(cur.map(r => r.business_date))].sort().map(d => `<tr><td>${fmtDate(d)}</td><td>${cell(d, "open")}</td><td>${cell(d, "close")}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">In diesem Monat gibt es hier keine Protokolle.</p>`}
+    <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${cur.length ? printBtn : ""}`);
+  document.getElementById("cl").onclick = closeSheet; armPrint();
+  document.getElementById("ms").onchange = e => monthSheet(month, e.target.value);
+  document.getElementById("mm").onchange = e => monthSheet(e.target.value, site);
+}
 async function showCount(id, admin) {
   sheet(`<div class="spin">Lädt …</div>`);
   try {
     const { count: c, lines } = await api(admin ? "admin_inventory_detail" : "inventory_detail", { count_id: id }, { admin });
-    sheet(`<h2>Inventur ${esc(c.storage_area_name)}</h2><p class="sub">KW ${esc(c.iso_week.split("-W")[1])} · ${fmtDT(c.signed_at)} · unterschrieben von ${esc(c.signed_by_name)}</p>
+    sheet(`${printHead()}<h2>Inventur ${esc(c.storage_area_name)}</h2><p class="sub">KW ${esc(c.iso_week.split("-W")[1])} · ${fmtDT(c.signed_at)} · unterschrieben von ${esc(c.signed_by_name)}</p>
       <table><tr><th>Artikel</th><th>vorher</th><th>gezählt</th></tr>${lines.map(l => { const low = l.min_qty !== null && Number(l.counted_qty) < Number(l.min_qty); const ch = l.previous_qty !== null && Number(l.previous_qty) !== Number(l.counted_qty);
         return `<tr><td>${esc(l.article_name)} <span class="sub">${esc(l.unit)}</span>${l.comment ? `<div class="sub small">${esc(l.comment)}</div>` : ""}${l.opened ? `<div class="sub small">dazu eine angebrochen</div>` : ""}${l.expiry_date ? `<div class="sub small">Ablauf ${fmtExp(l.expiry_date)} ${expPill(l.expiry_date)}</div>` : ""}${l.photo ? `<div class="sub small">${l.photo_check === "abweichung" ? `<span class="pill warn">weicht ab</span> Auf dem Foto: ${esc([l.photo.ai_match === false && "anderer Artikel", l.photo.ai_qty !== null && `${l.photo.ai_qty} ${l.unit}`, l.photo.ai_expiry && `Ablauf ${fmtExp(l.photo.ai_expiry)}`].filter(Boolean).join(", "))}` : l.photo_check === "passt" ? `<span class="pill ok">Foto passt</span>` : "Foto nicht vollständig lesbar"}</div>${l.photo.url ? `<img class="shot" src="${esc(l.photo.url)}" alt="Foto ${esc(l.article_name)}" loading="lazy">` : ""}` : ""}</td><td>${l.previous_qty ?? "–"}</td><td style="${low ? "color:var(--bad);font-weight:600" : ch ? "font-weight:600" : ""}">${l.counted_qty}${low ? " ↓" : ""}</td></tr>`; }).join("")}</table>
-      <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>`);
-    document.getElementById("cl").onclick = closeSheet;
+      <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>${admin ? `${printBtn}<button class="btn sec" id="csv" style="margin-top:8px">Als Excel-Tabelle (CSV) laden</button>` : ""}`);
+    document.getElementById("cl").onclick = closeSheet; armPrint();
+    const cb = document.getElementById("csv"); if (cb) cb.onclick = () => saveCsv(`Inventur ${c.storage_area_name} ${c.business_date}.csv`, [["Artikel", "Einheit", "Vorher", "Gezählt", "Angebrochen", "Mindestbestand", "Frühestes Ablaufdatum", "Bemerkung"], ...lines.map(l => [l.article_name, l.unit, l.previous_qty, l.counted_qty, l.opened ? "ja" : "", l.min_qty, l.expiry_date ? fmtExp(l.expiry_date) : "", l.comment])]);
     on(".shot", "click", e => e.currentTarget.classList.toggle("big"), $sheet);
   } catch (e) { alertSheet(e.message); }
 }
