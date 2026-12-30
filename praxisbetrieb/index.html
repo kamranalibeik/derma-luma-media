@@ -419,8 +419,10 @@ async function staffList() {
 function renderSetup() {
   $app.innerHTML = `<div class="hero" style="background-image:url(raum-karlsruhe.webp)"><img src="logo.webp" alt="Derma Luma Aesthetics"><h1>Praxisbetrieb</h1><p>Dieses Gerät ist noch nicht eingerichtet.</p></div>
     <div class="next"><h2>Gerät einrichten</h2><p>Einmalig ordnet ein Admin dieses Gerät einem Standort zu. Danach arbeitet das Team ohne Anmeldung, nur mit Kürzel und PIN.</p>
-    <button class="btn" id="go-admin">Als Admin anmelden</button></div>`;
+    <button class="btn" id="go-admin">Als Admin anmelden</button></div>
+    <div class="card"><h3>Du hast eine Einladung?</h3><p class="sub small">Kopiere den Link aus der E-Mail und füge ihn hier ein.</p><input type="text" id="il" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Einladungslink" placeholder="Einladungslink"><div class="err" id="ile" role="alert"></div><button class="btn sec" id="ilb">Weiter</button></div>`;
   document.getElementById("go-admin").onclick = () => go("admin");
+  document.getElementById("ilb").onclick = () => { const m = /#einladung=([\w-]{20,100})/.exec(document.getElementById("il").value); if (!m) return document.getElementById("ile").textContent = "Das ist kein vollständiger Einladungslink."; state.invite = m[1]; render(); };
 }
 
 // ======================= Einladung annehmen (eigenes Gerät, eigene PIN) =======================
@@ -449,12 +451,15 @@ async function renderInvite() {
     catch (e) { bt.disabled = false; err(e.message); }
   };
 }
-// Für Admins: Link anzeigen, Mail im eigenen Mailprogramm öffnen
+// Für Admins: Die App verschickt die Einladung selbst. Den Link gibt es nur, wenn das nicht klappt.
 function inviteSheet(name, email, r) {
+  if (r.sent) {
+    sheet(`<h2>Einladung verschickt</h2><p class="sub" style="margin-top:6px">${esc(name)} bekommt eine E-Mail an ${esc(email)}. Der Link gilt bis ${new Date(r.expires_at).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" })} und funktioniert einmal. Kommt nichts an, bitte auch im Spam nachsehen.</p><button class="btn" id="cl" style="margin-top:14px">Fertig</button>`);
+    document.getElementById("cl").onclick = closeSheet; return;
+  }
   const link = `${location.origin}${location.pathname}#einladung=${r.token}`, until = new Date(r.expires_at).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" });
-  const text = `Hallo ${name.replace(/^((Dr|Prof|med|medic)\.?\s+)+/i, "").split(" ")[0]},\n\nhier ist dein Zugang zu unserer App Praxisbetrieb. Sie ersetzt die Papierlisten am Empfang: Checklisten, Tagesliste mit Zahlungen, Inventur und Wissen.\n\nÖffne diesen Link auf dem Gerät, mit dem du arbeiten willst, und wähle deine eigene PIN:\n${link}\n\nDer Link gilt bis ${until} und funktioniert nur einmal. Bitte leite ihn nicht weiter. Nutze die App danach im selben Browser und speichere sie dort als Lesezeichen. Als Symbol auf dem iPhone-Startbildschirm müsste sie neu eingerichtet werden.\n\nDie App ist schon mit den echten Daten verbunden. Schreib bei Testeinträgen bitte „Test“ in die Bemerkung und sag mir, was fehlt oder umständlich ist.\n\nViele Grüße`;
-  sheet(`<h2>Einladung für ${esc(name)}</h2><p class="sub" style="margin-top:6px">Der Link gilt bis ${until} und funktioniert einmal. Eine neue Einladung macht diese ungültig.</p>
-    <a class="btn" id="ml" style="margin-top:14px;text-decoration:none" href="mailto:${encodeURIComponent(email).replace(/%40/g, "@")}?subject=${encodeURIComponent("Dein Zugang zur App Praxisbetrieb")}&body=${encodeURIComponent(text)}">E-Mail öffnen</a>
+  const text = `Hallo ${name.replace(/^((Dr|Prof|med|medic)\.?\s+)+/i, "").split(" ")[0]},\n\nhier ist dein Zugang zu unserer App Praxisbetrieb. Sie ersetzt die Papierlisten am Empfang: Checklisten, Tagesliste mit Zahlungen, Inventur und Wissen.\n\nÖffne diesen Link auf dem Gerät, mit dem du arbeiten willst, und wähle deine eigene PIN:\n${link}\n\nDer Link gilt bis ${until} und funktioniert nur einmal. Bitte leite ihn nicht weiter. Auf dem iPhone als App-Symbol: Öffne den Link in Safari, tippe auf Teilen und „Zum Home-Bildschirm“. Öffne dann das Symbol und füge dort diesen Link ein, erst danach die PIN wählen.${r.note ? "\n\n" + r.note : ""}\n\nViele Grüße`;
+  sheet(`<h2>E-Mail nicht verschickt</h2><p class="sub" style="margin-top:6px">${esc(r.mail_error || "Der Mailversand hat nicht geklappt.")} Du kannst den Einladungstext kopieren und selbst weitergeben. Der Link gilt bis ${until} und funktioniert einmal.</p>
     <button class="btn sec" id="lc" style="margin-top:8px">${ic("copy")}<span>Text mit Link kopieren</span></button><button class="btn sec" id="cl" style="margin-top:8px">Schließen</button>`);
   document.getElementById("cl").onclick = closeSheet;
   document.getElementById("lc").onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(text); b.lastChild.textContent = "Kopiert"; } catch { b.outerHTML = `<textarea style="min-height:180px;margin-top:8px">${esc(text)}</textarea>`; } };
@@ -1425,7 +1430,7 @@ function staffSheet(p) {
     <label class="f">${p?.has_pin ? "Neue PIN (leer lassen = unverändert)" : "PIN (4–6 Ziffern, gibt die Person selbst ein, bei Einladung leer lassen)"}</label><input type="password" inputmode="numeric" id="sp" maxlength="6" autocomplete="new-password">
     ${p ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="sa" ${p.active ? "checked" : ""}> aktiv</label>` : ""}
     <button class="btn" id="ss" style="margin-top:14px">Speichern</button>
-    <label class="f" style="margin-top:20px">Einladen für das eigene Gerät, E-Mail</label><input type="email" id="se" autocomplete="off" placeholder="name@derma-luma.de"><p class="sub small">Die Person öffnet den Link und wählt ihre PIN selbst${p?.has_pin ? ", die alte PIN wird dabei ersetzt" : ""}.</p>
+    <label class="f" style="margin-top:20px">Einladen für das eigene Gerät, E-Mail</label><input type="email" id="se" autocomplete="off" placeholder="name@derma-luma.de"><label class="f">Persönliche Nachricht (optional)</label><textarea id="snote" maxlength="500" rows="3"></textarea><p class="sub small">Die Einladung kommt direkt von Derma Luma, Antworten gehen an dich. Die Person öffnet den Link und wählt ihre PIN selbst${p?.has_pin ? ", die alte PIN wird dabei ersetzt" : ""}.</p>
     <button class="btn sec" id="sinv">Speichern und einladen</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
   document.getElementById("cl").onclick = closeSheet;
   let id = p?.id; // nach dem ersten Speichern bekannt, damit ein zweiter Versuch niemanden doppelt anlegt
@@ -1437,8 +1442,9 @@ function staffSheet(p) {
     const b = e.currentTarget, name = document.getElementById("sn").value.trim(), mail = document.getElementById("se");
     if (!mail.value.trim() || !mail.checkValidity()) return mail.focus();
     if (!$sheet.querySelector("[data-ss]:checked")) return alertSheet("Bitte mindestens einen Standort anhaken.");
-    b.disabled = true;
-    try { await save(); const r = await api("admin_invite_create", { invite: { staff_id: id } }, { admin: true }); const to = mail.value.trim(); renderAdmin(); inviteSheet(name, to, r); }
+    const to = mail.value.trim(), note = document.getElementById("snote").value.trim();
+    b.disabled = true; b.textContent = "Wird verschickt …";
+    try { await save(); const r = await api("admin_invite_create", { invite: { staff_id: id, email: to, note } }, { admin: true }); renderAdmin(); inviteSheet(name, to, { ...r, note }); }
     catch (x) { renderAdmin(); alertSheet(x.message); }
   };
 }
