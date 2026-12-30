@@ -190,6 +190,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .inv .nm input{margin-top:8px;min-height:42px;font-size:16px}
 .inv{flex-wrap:wrap} .inv .nm{min-width:0;flex-basis:40%}
 .opn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding-right:12px;font-size:14px;color:var(--muted)}.inv .nm .opn input{width:20px;height:20px;min-height:0;margin:0;flex:none}
+.lev label{font-size:13px;color:var(--muted)}.lev label input{display:block;width:104px;min-height:44px;margin-top:4px;text-align:center;color:var(--ink)}.lev .st:empty{display:none}.lev .st.bad{color:var(--bad)}@media(max-width:600px){.lev .nm{flex-basis:100%!important}}
 .inv.hit{background:#F8EFEB;transition:background .3s}
 .cam{position:relative;margin:14px 0 8px;border-radius:14px;overflow:hidden;background:#1B1A1A;aspect-ratio:4/3}.cam[hidden]{display:none}.cam video{width:100%;height:100%;object-fit:cover;display:block}.cam i{position:absolute;inset:14% 10%;border:2px solid #fff;border-radius:14px;opacity:.85;pointer-events:none}.cam .btn{position:absolute;right:10px;bottom:10px}
 .proof{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -296,7 +297,7 @@ const fmtDT = iso => new Date(iso).toLocaleString("de-DE", { timeZone:"Europe/Be
 const KIND = { open:"Öffnen", close:"Schließen" }, VAR = { full:"Voll", normal:"Normal" };
 const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
 
-async function api(action, payload = {}, { admin = false } = {}) {
+async function api(action, payload = {}, { admin = false, ms } = {}) {
   const headers = { "content-type":"application/json" };
   if (LS.dev) headers["x-praxis-device"] = LS.dev;
   if (admin) {
@@ -308,12 +309,12 @@ async function api(action, payload = {}, { admin = false } = {}) {
     }
     headers.authorization = "Bearer " + LS.admin.access_token;
   }
-  return raw(action, payload, headers);
+  return raw(action, payload, headers, ms);
 }
-async function raw(action, payload, headers) {
+async function raw(action, payload, headers, ms = 25000) {
   let r;
-  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }), signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined }); }
-  catch (e) { throw new Error(e && e.name === "TimeoutError" ? "Das hat zu lange gedauert. Bitte aktualisieren und prüfen, ob der Eintrag da ist." : "Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."); }
+  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }), signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined }); }
+  catch (e) { throw Object.assign(new Error(e && e.name === "TimeoutError" ? "Das hat zu lange gedauert. Bitte aktualisieren und prüfen, ob der Eintrag da ist." : "Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."), { net: true }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || `Fehler ${r.status}`); e.status = r.status; throw e; }
   return j;
@@ -629,16 +630,30 @@ async function showRun(id, admin, redo) {
 }
 
 // ======================= Inventur =======================
+// Im Keller gibt es kein Netz: Listen liegen als Kopie auf dem Gerät, Fotos warten hier auf den Versand.
+const invCache = {
+  get() { try { return JSON.parse(localStorage.getItem("praxis.invcache") || "null") || { s: {} }; } catch { return { s: {} }; } },
+  put(f) { const c = this.get(); f(c); try { localStorage.setItem("praxis.invcache", JSON.stringify(c)); } catch { /* Speicher voll: dann nur online */ } },
+};
+function photoBox(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open("praxis", 1); o.onupgradeneeded = () => o.result.createObjectStore("fotos"); o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const t = o.result.transaction("fotos", mode), r = fn(t.objectStore("fotos")); t.oncomplete = () => { o.result.close(); res(r.result); }; t.onerror = t.onabort = () => { o.result.close(); rej(t.error); }; };
+  });
+}
+addEventListener("online", () => state.sendPhotos?.());
 async function renderInventory() {
   const n = ++state.nav;
   if (state.inv) drawInvOverview(); else $app.innerHTML = header("Inventur", "") + `<div class="spin">Lädt …</div>`;
-  try { state.inv = await api("inventory_overview"); }
-  catch (e) { if (n === state.nav) $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
+  const kept = invCache.get();
+  try { state.inv = await api("inventory_overview", {}, { ms: kept.o ? 8000 : 25000 }); invCache.put(c => { c.o = state.inv; }); }
+  catch (e) { if (e.net && kept.o) { if (n === state.nav) { state.inv = kept.o; drawInvOverview(); } return; } if (n === state.nav) $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
   if (n !== state.nav) return;
   drawInvOverview();
   // Nachbestellen: alles, was bei der letzten Zählung unter dem Mindestbestand lag
-  const sheets = await Promise.all(state.inv.areas.filter(a => a.article_count && a.last).map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
-  state.sheets = sheets;
+  const areas = state.inv.areas.filter(a => a.article_count), got = await Promise.all(areas.map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
+  invCache.put(c => { got.forEach((s, i) => { if (s) c.s[areas[i].id] = s; }); });
+  state.sheets = got.filter((_, i) => areas[i].last); state.known = got.filter(Boolean);
   if (n === state.nav) drawOrder();
 }
 function drawInvOverview() {
@@ -698,24 +713,53 @@ async function openInventorySheet(areaId) {
   const n = ++state.nav;
   $app.innerHTML = header("Inventur", "", true) + `<div class="spin">Lädt …</div>`;
   let S;
-  try { S = await api("inventory_sheet", { area_id: areaId }); }
-  catch (e) { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; }
+  const kept = invCache.get().s[areaId]; let offline = false;
+  try { S = await api("inventory_sheet", { area_id: areaId }, { ms: kept ? 8000 : 25000 }); invCache.put(c => { c.s[areaId] = S; }); }
+  catch (e) { if (e.net && kept) { S = kept; offline = true; } else { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; } }
   if (n !== state.nav) return;
   const draft = JSON.parse(localStorage.getItem(invDraftKey(areaId)) || "{}");
-  const ctx = { S, qty: {}, com: draft.com || {}, exp: {}, opn: {}, bad: {}, pho: draft.pho || {}, busy: {}, perr: {} };
+  // Läuft für diesen Lagerort noch ein Foto-Versand, mit demselben Stand weiterarbeiten
+  const old = state.count?.S.area.id === areaId && !state.count.done ? state.count : null;
+  const ctx = state.count = old ? Object.assign(old, { S, offline }) : { S, offline, wait: draft.wait || {}, qty: {}, com: draft.com || {}, exp: {}, opn: {}, bad: {}, pho: draft.pho || {}, busy: {}, perr: {} };
   for (const a of S.articles) {
+    if (old && a.id in ctx.qty) continue;
     ctx.qty[a.id] = draft.qty && draft.qty[a.id] !== undefined ? draft.qty[a.id] : a.previous_qty;
     ctx.exp[a.id] = draft.exp && draft.exp[a.id] !== undefined ? draft.exp[a.id] : a.previous_expiry;
     ctx.opn[a.id] = draft.opn?.[a.id] ?? a.previous_opened;
     // Der Server löscht nie unterschriebene Fotos nach sieben Tagen
     if (ctx.pho[a.id] && Date.now() - Date.parse(ctx.pho[a.id].created_at) > 6 * 864e5) delete ctx.pho[a.id];
   }
-  drawInventory(ctx);
+  state.sendPhotos = () => sendPhotos(ctx);
+  drawInventory(ctx); sendPhotos(ctx);
+}
+const boxKey = (ctx, id) => `${ctx.S.area.id}|${id}`;
+// Foto hochladen und prüfen lassen. Ohne Netz bleibt es auf dem Gerät, bis die Verbindung wieder da ist.
+async function sendPhoto(ctx, id, image) {
+  ctx.busy[id] = true; ctx.perr[id] = undefined; ctx.show(id);
+  try {
+    ctx.pho[id] = await api("inventory_photo", { photo: { area_id: ctx.S.area.id, article_id: id, image } });
+    if (ctx.wait[id]) { delete ctx.wait[id]; photoBox("readwrite", b => b.delete(boxKey(ctx, id))).catch(() => {}); }
+    // Ein leeres Datum füllt das Foto vor, Eingetragenes bleibt stehen
+    const p = ctx.pho[id]; if (!ctx.exp[id] && !ctx.bad[id] && p.ai_expiry && p.ai_match !== false) ctx.exp[id] = p.ai_expiry;
+  } catch (x) {
+    if (!x.net) { ctx.perr[id] = x.message; delete ctx.wait[id]; }
+    else try { await photoBox("readwrite", b => b.put(image, boxKey(ctx, id))); ctx.wait[id] = 1; delete ctx.pho[id]; } catch { ctx.perr[id] = "Kein Netz, das Foto konnte nicht gespeichert werden"; }
+  }
+  delete ctx.busy[id]; ctx.show(id);
+}
+async function sendPhotos(ctx) {
+  if (ctx.sending || ctx.done) return; ctx.sending = true;
+  for (const id of Object.keys(ctx.wait)) {
+    const image = await photoBox("readonly", b => b.get(boxKey(ctx, id))).catch(() => null);
+    if (!image) { delete ctx.wait[id]; ctx.show(id); continue; }
+    await sendPhoto(ctx, id, image); if (ctx.wait[id]) break; // immer noch kein Netz
+  }
+  ctx.sending = false;
 }
 function drawInventory(ctx) {
   state.nav++;
   const { S } = ctx;
-  const save = () => { if (!ctx.done) localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com, exp: ctx.exp, opn: ctx.opn, pho: ctx.pho })); };
+  const save = () => { if (!ctx.done) localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com, exp: ctx.exp, opn: ctx.opn, pho: ctx.pho, wait: ctx.wait })); };
   // Überlauf (Keller): nur zeigen, was dort liegt, zuletzt lag oder gerade hinzugefügt wurde
   const spill = S.area.overflow, filled = a => ![null, undefined, ""].includes(ctx.qty[a.id]);
   const shown = spill ? S.articles.filter(a => a.previous_qty || a.previous_opened || ctx.opn[a.id] || filled(a) && !(a.previous_qty === 0 && Number(ctx.qty[a.id]) === 0)) : S.articles, rest = spill ? S.articles.filter(a => !shown.includes(a)) : [];
@@ -723,7 +767,7 @@ function drawInventory(ctx) {
   // Nachweis: Ablaufdatum und Foto, solange etwas da ist. Unverändertes braucht vier Wochen lang kein neues Foto.
   const proves = a => a.proof && filled(a) && Number(ctx.qty[a.id]) > 0;
   const carried = a => a.photo_valid && Number(ctx.qty[a.id]) === a.previous_qty && ctx.exp[a.id] === a.previous_expiry;
-  const lacks = a => !filled(a) ? "Menge" : !proves(a) ? null : !ctx.exp[a.id] ? "Datum" : !ctx.pho[a.id] && !carried(a) ? "Foto" : null;
+  const lacks = a => !filled(a) ? "Menge" : !proves(a) ? null : !ctx.exp[a.id] ? "Datum" : !ctx.pho[a.id] && !ctx.wait[a.id] && !carried(a) ? "Foto" : null;
   const open = shown.filter(lacks), missing = open.length, onlyQty = open.every(a => lacks(a) === "Menge"), busy = Object.keys(ctx.busy).length;
   // Gleiche Regel wie photoCheck auf dem Server
   const deviates = a => { const p = proves(a) && ctx.pho[a.id]; return !p ? [] : [p.ai_match === false && "Artikel", p.ai_qty !== null && Number(p.ai_qty) !== Number(ctx.qty[a.id]) && "Menge", p.ai_expiry && p.ai_expiry.slice(0, 7) !== (ctx.exp[a.id] || "").slice(0, 7) && "Ablaufdatum"].filter(Boolean); };
@@ -731,15 +775,18 @@ function drawInventory(ctx) {
     if (!proves(a)) return "";
     const p = ctx.pho[a.id], dev = deviates(a), saw = p && [p.ai_qty !== null && `${p.ai_qty} ${a.unit}`, p.ai_expiry && `Ablauf ${fmtExp(p.ai_expiry)}`].filter(Boolean).join(", ");
     const res = ctx.busy[a.id] ? "Foto wird geprüft …" : ctx.perr[a.id] ? `<span class="pill bad">${esc(ctx.perr[a.id])}</span>`
+      : ctx.wait[a.id] ? "Foto auf dem Gerät gespeichert, wird bei Netz geprüft"
       : !p ? carried(a) ? "Foto der letzten Zählung gilt noch" : ""
       : dev.length ? `<span class="pill warn">${esc(dev.join(" und "))} prüfen</span> ${p.ai_match === false ? esc(p.ai_note || "Das Foto zeigt etwas anderes.") : `Auf dem Foto: ${esc(saw)}<button data-take="${a.id}">Übernehmen</button>`}`
       : p.ai_qty !== null && p.ai_expiry ? `<span class="pill ok">Foto passt</span>` : `Foto gespeichert. ${saw ? `Erkannt: ${esc(saw)}. Den Rest bitte selbst prüfen.` : "Nicht automatisch lesbar, bitte selbst prüfen."}`;
     return `<div class="proof"><input type="text" inputmode="numeric" data-exp="${a.id}" aria-label="Frühestes Ablaufdatum ${esc(a.name)}" placeholder="MM/JJJJ" value="${esc(ctx.bad[a.id] ?? fmtExp(ctx.exp[a.id]))}">
-      <button class="btn small ${p || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
+      <button class="btn small ${p || ctx.wait[a.id] || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
   };
+  const waiting = Object.keys(ctx.wait).length;
   let html = header(S.area.name, S.last ? `Letzte Zählung ${fmtDT(S.last.signed_at)} · ${S.last.signed_by_name}` : "Erste Zählung", true);
+  if (ctx.offline || waiting) html += `<div class="note">${waiting ? `${waiting} ${waiting === 1 ? "Foto wartet" : "Fotos warten"} auf Netz.` : "Ohne Netz geöffnet."} Zähle einfach weiter, alles bleibt auf diesem Gerät gespeichert. Zum Unterschreiben brauchst du wieder Netz.</div>`;
   if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt. Scanne oder fotografiere das erste Produkt.</div>`;
-  else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd">Artikel hinzufügen</button>`;
+  else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd" style="margin-bottom:10px">Artikel hinzufügen</button>`;
   html += `<button class="btn sec" id="iscan" style="margin-bottom:10px">${ic("scan")}<span>Produkt scannen oder neu anlegen</span></button>`;
   if (S.articles.length && !(spill && shown.length < 8)) html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
   if (S.articles.length) html += `<p class="sub"><b>Zähle nur volle, ungeöffnete Packungen.</b> Ist eine offen, kreuze „angebrochen“ an.</p>`;
@@ -765,7 +812,7 @@ function drawInventory(ctx) {
   const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); document.getElementById("inone").hidden = !w || !!document.querySelector(".inv:not([hidden])"); };
   const is = document.getElementById("isearch"); if (is) is.oninput = () => { ctx.search = is.value; filter(); }; filter();
   const redraw = () => { save(); const y = scrollY, d = document.activeElement?.dataset || {}, k = ["q", "exp", "com"].find(x => d[x]); drawInventory(ctx); scrollTo(0, y); if (k) { const el = document.querySelector(`[data-${k}="${d[k]}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
-  ctx.live = redraw;
+  ctx.live = redraw; ctx.show = id => { save(); if (ctx.live && document.querySelector(`[data-row="${id}"]`)) ctx.live(); };
   document.getElementById("iscan").onclick = () => { save(); scanSheet(ctx); };
   document.getElementById("inew").onclick = () => newArticle(ctx, { name: (ctx.search || "").trim() });
   const add = document.getElementById("iadd"); if (add) add.onclick = () => {
@@ -788,14 +835,9 @@ function drawInventory(ctx) {
   on("[data-shoot]", "click", e => { ctx.shoot = e.currentTarget.dataset.shoot; cam.value = ""; cam.click(); });
   if (cam) cam.onchange = async () => {
     const f = cam.files[0], id = ctx.shoot; if (!f) return;
-    const show = () => { save(); if (ctx.live && document.querySelector(`[data-row="${id}"]`)) ctx.live(); };
-    ctx.busy[id] = true; ctx.perr[id] = undefined; show();
-    try { ctx.pho[id] = await api("inventory_photo", { photo: { area_id: S.area.id, article_id: id, image: await shrink(f) } }); }
-    catch (x) { ctx.perr[id] = x.message; }
-    delete ctx.busy[id];
-    // Ein leeres Datum füllt das Foto vor, Eingetragenes bleibt stehen
-    const p = ctx.pho[id]; if (p && !ctx.exp[id] && !ctx.bad[id] && p.ai_expiry && p.ai_match !== false) ctx.exp[id] = p.ai_expiry;
-    show();
+    ctx.busy[id] = true; ctx.perr[id] = undefined; ctx.show(id);
+    let image; try { image = await shrink(f); } catch (x) { delete ctx.busy[id]; ctx.perr[id] = x.message; return ctx.show(id); }
+    await sendPhoto(ctx, id, image);
   };
   on("[data-com]", "input", e => { ctx.com[e.currentTarget.dataset.com] = e.currentTarget.value; save(); });
   const b = document.getElementById("inv-sign"); if (b) b.onclick = async () => {
@@ -804,16 +846,17 @@ function drawInventory(ctx) {
       const row = document.querySelector(`[data-row="${open[0].id}"]`), w = lacks(open[0]); row.scrollIntoView({ block: "center" });
       return row.querySelector(w === "Menge" ? "[data-q]" : w === "Datum" ? "[data-exp]" : "[data-shoot]").focus({ preventScroll: true });
     }
+    if (waiting) { b.disabled = true; b.textContent = "Fotos werden gesendet …"; await sendPhotos(ctx); if (document.contains(b)) redraw(); return Object.keys(ctx.wait).length ? alertSheet("Noch kein Netz. Deine Zählung und die Fotos sind auf diesem Gerät gespeichert. Unterschreibe, sobald du wieder Netz hast.") : undefined; }
     const odd = shown.filter(a => deviates(a).length).length;
     const diff = shown.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
     const low = shown.filter(isLow).length;
-    let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
+    let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.net ? "Kein Netz. Deine Zählung ist auf diesem Gerät gespeichert. Unterschreibe, sobald du wieder Netz hast." : e.message); }
     pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${shown.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}${odd ? ` · ${odd} ${odd === 1 ? "weicht" : "weichen"} vom Foto ab` : ""}`, staff,
       confirm: "Mit deiner PIN bestätigst du, dass du Mengen und Ablaufdaten selbst geprüft hast.",
       submit: async (staffId, pin) => {
         const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: shown.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), opened: !!ctx.opn[a.id], comment: ctx.com[a.id] || null, expiry_date: ctx.exp[a.id] || null, photo_id: ctx.pho[a.id]?.id || null })) } });
         ctx.done = true;
-        localStorage.removeItem(invDraftKey(S.area.id));
+        localStorage.removeItem(invDraftKey(S.area.id)); invCache.put(c => { delete c.s[S.area.id]; });
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
       } });
   };
@@ -873,7 +916,7 @@ function jumpTo(ctx, id, expiry) {
   const q = row.querySelector("[data-q]"); q.focus({ preventScroll: true }); q.select();
 }
 // Alle Produkte, die dieses Gerät kennt: dieser Lagerort zuerst, dann die übrigen
-const knownArticles = ctx => { const m = new Map(ctx.S.articles.map(a => [a.id, a])); (state.sheets || []).filter(Boolean).forEach(s => s.articles.forEach(a => m.has(a.id) || m.set(a.id, a))); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); };
+const knownArticles = ctx => { const m = new Map(ctx.S.articles.map(a => [a.id, a])); (state.known || []).forEach(s => s.articles.forEach(a => m.has(a.id) || m.set(a.id, a))); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); };
 async function addAndJump(ctx, article, expiry, btn) {
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Wird gespeichert …"; $sheet.querySelector("#serr")?.remove();
   try {
@@ -1474,7 +1517,7 @@ function drawAdmin() {
   adm.dirty = false;
   setTabs();
   const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"]];
-  let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
+  let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k || adm.view === "mengen" && k === "artikel" ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
   const siteName = id => D.sites.find(s => s.id === id)?.name || "–";
   if (adm.view === "ueberblick") {
     const A = attention(D), t = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
@@ -1500,7 +1543,8 @@ function drawAdmin() {
   }
   if (adm.view === "artikel") {
     const areaName = id => { const a = D.areas.find(x => x.id === id); return a ? siteName(a.site_id) + " – " + a.name : "?"; };
-    html += `<button class="btn" id="nart">Artikel anlegen</button><div>`;
+    const noMin = D.articles.filter(a => a.active && D.article_locations.some(l => l.article_id === a.id && l.min_qty === null)).length;
+    html += `<button class="btn" id="nart">Artikel anlegen</button><button class="btn sec" data-v="mengen" style="margin-top:8px">Mindestbestände eintragen${noMin ? ` (${noMin} offen)` : ""}</button><div>`;
     let cat = null; const isNew = a => a.needs_review && a.active;
     for (const a of [...D.articles.filter(isNew).map(a => ({ ...a, category: "Neu, bitte prüfen" })), ...D.articles.filter(a => !isNew(a))]) {
       if (a.category !== cat) { html += cat === null ? "" : `</div>`; cat = a.category; html += `<div class="block">${esc(cat)}</div><div class="list">`; }
@@ -1510,6 +1554,17 @@ function drawAdmin() {
     if (cat !== null) html += `</div>`;
     if (!D.articles.length) html += `<p class="sub">Noch keine Artikel. Lege jeden Artikel einmal an und hake an, in welchen Lagerorten er gezählt wird.</p>`;
     html += `</div>`;
+  }
+  if (adm.view === "mengen") {
+    html += `<button class="btn small sec" data-v="artikel">Zurück zu den Artikeln</button><p class="sub"><b>Mindestbestand:</b> Liegen weniger volle Packungen da, steht der Artikel auf der Nachbestellliste. <b>Auffüllen auf:</b> So viele sollen nach der Bestellung da sein (optional). Jede Zahl wird sofort gespeichert.</p>
+      <label class="row"><input type="checkbox" id="lonly" ${adm.onlyOpen ? "checked" : ""}> nur Artikel ohne Mindestbestand</label>`;
+    for (const ar of D.areas.filter(x => x.active && !x.overflow_of)) {
+      const rows = D.article_locations.filter(l => l.storage_area_id === ar.id).map(l => ({ l, a: D.articles.find(a => a.id === l.article_id && a.active) })).filter(x => x.a && (!adm.onlyOpen || x.l.min_qty === null)).sort((x, y) => x.a.category.localeCompare(y.a.category, "de") || x.a.name.localeCompare(y.a.name, "de"));
+      if (!rows.length) continue;
+      html += `<div class="block">${esc(siteName(ar.site_id))}, ${esc(ar.name)}</div><div class="group">${rows.map(({ l, a }) => { const st = (D.stock || []).find(s => s.article_id === a.id && s.site_id === ar.site_id && s.area === ar.name), k = `${a.id}|${ar.id}`;
+        return `<div class="inv lev" data-lev="${k}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${st ? ` · zuletzt gezählt ${st.qty}` : ""}</small><small class="st" role="status"></small></div>
+          <label>Mindestbestand<input type="number" inputmode="numeric" min="0" data-l="min" value="${l.min_qty ?? ""}" aria-label="Mindestbestand ${esc(a.name)}"></label><label>Auffüllen auf<input type="number" inputmode="numeric" min="0" data-l="tgt" value="${l.target_qty ?? ""}" aria-label="Auffüllen auf, ${esc(a.name)}"></label></div>`; }).join("")}</div>`;
+    }
   }
   if (adm.view === "personen") {
     html += `<button class="btn" id="np">Person anlegen</button><div class="list" style="margin-top:10px">` + D.staff.map(p => {
@@ -1557,6 +1612,17 @@ function drawAdmin() {
       alertSheet(r.key_present ? "Gespeichert. Der SumUp-Schlüssel ist hinterlegt." : "Gespeichert. Der SumUp-Schlüssel fehlt noch in den Projekt-Secrets (SUMUP_API_KEY)."); renderAdmin(); } catch (x) { alertSheet(x.message); }
   });
   on("[data-cnt]", "click", e => showCount(e.currentTarget.dataset.cnt, true));
+  const lonly = document.getElementById("lonly"); if (lonly) lonly.onchange = () => { adm.onlyOpen = lonly.checked; drawAdmin(); };
+  on("[data-lev] input", "change", async e => {
+    const row = e.currentTarget.closest("[data-lev]"), [article_id, storage_area_id] = row.dataset.lev.split("|"), v = k => row.querySelector(`[data-l="${k}"]`).value, st = row.querySelector(".st");
+    const stock = { article_id, storage_area_id, min_qty: v("min"), target_qty: v("tgt") }, n = row.n = (row.n || 0) + 1; st.className = "st"; st.textContent = "speichert …";
+    try {
+      // Nacheinander senden, damit die zuletzt getippte Zahl gewinnt
+      await (row.q = (row.q || Promise.resolve()).catch(() => {}).then(() => api("admin_stock_levels", { stock: { levels: [stock] } }, { admin: true })));
+      const l = D.article_locations.find(x => x.article_id === article_id && x.storage_area_id === storage_area_id), num = x => x === "" ? null : Number(x);
+      l.min_qty = num(stock.min_qty); l.target_qty = num(stock.target_qty); if (n === row.n) st.textContent = "gespeichert ✓";
+    } catch (x) { if (n === row.n) { st.className = "st bad"; st.textContent = x.message; } }
+  });
   const nart = document.getElementById("nart"); if (nart) nart.onclick = () => articleSheet(null);
   on("[data-art]", "click", e => articleSheet(D.articles.find(a => a.id === e.currentTarget.dataset.art)));
   on("[data-addarea]", "click", async e => {
