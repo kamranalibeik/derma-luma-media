@@ -139,7 +139,7 @@ li:last-child .step .dot::after{display:none}
 .bottombar .in{max-width:724px;margin:0 auto}
 
 /* Formulare */
-input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=time],select,textarea{width:100%;min-height:48px;border:1px solid #CFC7C2;border-radius:10px;padding:10px 13px;background:#fff;font-size:16px}
+input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=time],input[type=date],select,textarea{width:100%;min-height:48px;border:1px solid #CFC7C2;border-radius:10px;padding:10px 13px;background:#fff;font-size:16px}
 select{appearance:none;padding-right:38px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236B6563' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 13px center}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink);flex:none;margin:0}
 textarea{min-height:88px;resize:vertical}
@@ -190,6 +190,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .inv .nm input{margin-top:8px;min-height:42px;font-size:16px}
 .inv{flex-wrap:wrap} .inv .nm{min-width:0;flex-basis:40%}
 .opn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding-right:12px;font-size:14px;color:var(--muted)}.inv .nm .opn input{width:20px;height:20px;min-height:0;margin:0;flex:none}
+.lev label{font-size:13px;color:var(--muted)}.lev label input{display:block;width:104px;min-height:44px;margin-top:4px;text-align:center;color:var(--ink)}.lev .st:empty{display:none}.lev .st.bad{color:var(--bad)}@media(max-width:600px){.lev .nm{flex-basis:100%!important}}
 .inv.hit{background:#F8EFEB;transition:background .3s}
 .cam{position:relative;margin:14px 0 8px;border-radius:14px;overflow:hidden;background:#1B1A1A;aspect-ratio:4/3}.cam[hidden]{display:none}.cam video{width:100%;height:100%;object-fit:cover;display:block}.cam i{position:absolute;inset:14% 10%;border:2px solid #fff;border-radius:14px;opacity:.85;pointer-events:none}.cam .btn{position:absolute;right:10px;bottom:10px}
 .proof{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -273,6 +274,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
   .adnav button{background:none;padding:0 14px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.notes .rowbtn{align-items:flex-start;cursor:default}
+.notes .pill{margin-top:2px}
+.notes p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.print-head{display:none}
+@media print{
+  @page{size:A4;margin:16mm}
+  body{background:#fff}
+  body.haspaper #app,body.haspaper #tabs,.noprint,.sheet .btn{display:none!important}
+  .sheet-bg{position:static;background:none;display:block;padding:0;backdrop-filter:none}
+  .sheet{position:static;max-height:none;overflow:visible;box-shadow:none;border-radius:0;padding:0;width:auto;max-width:none;animation:none}
+  .print-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:13px}
+  .print-head img{height:34px}
+  tr{break-inside:avoid} thead{display:table-header-group}
+  .sheet table{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -292,11 +308,12 @@ const $app = document.getElementById("app"), $tabs = document.getElementById("ta
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmtTime = iso => new Date(iso).toLocaleTimeString("de-DE", { timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit" });
 const fmtDate = d => new Date(d.length === 10 ? d + "T12:00:00Z" : d).toLocaleDateString("de-DE", { timeZone:"Europe/Berlin", weekday:"long", day:"numeric", month:"long" });
+const fmtDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("de-DE", { weekday:"short", day:"numeric", month:"long", year:"numeric" });
 const fmtDT = iso => new Date(iso).toLocaleString("de-DE", { timeZone:"Europe/Berlin", day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit" });
 const KIND = { open:"Öffnen", close:"Schließen" }, VAR = { full:"Voll", normal:"Normal" };
 const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
 
-async function api(action, payload = {}, { admin = false } = {}) {
+async function api(action, payload = {}, { admin = false, ms } = {}) {
   const headers = { "content-type":"application/json" };
   if (LS.dev) headers["x-praxis-device"] = LS.dev;
   if (admin) {
@@ -308,12 +325,12 @@ async function api(action, payload = {}, { admin = false } = {}) {
     }
     headers.authorization = "Bearer " + LS.admin.access_token;
   }
-  return raw(action, payload, headers);
+  return raw(action, payload, headers, ms);
 }
-async function raw(action, payload, headers) {
+async function raw(action, payload, headers, ms = 25000) {
   let r;
-  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }), signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined }); }
-  catch (e) { throw new Error(e && e.name === "TimeoutError" ? "Das hat zu lange gedauert. Bitte aktualisieren und prüfen, ob der Eintrag da ist." : "Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."); }
+  try { r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", ...headers }, body: JSON.stringify({ action, ...payload }), signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined }); }
+  catch (e) { throw Object.assign(new Error(e && e.name === "TimeoutError" ? "Das hat zu lange gedauert. Bitte aktualisieren und prüfen, ob der Eintrag da ist." : "Keine Verbindung. Bitte WLAN/Netz prüfen und erneut versuchen."), { net: true }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || `Fehler ${r.status}`); e.status = r.status; throw e; }
   return j;
@@ -349,6 +366,11 @@ function sheet(html) {
   $sheet.innerHTML = `<div class="sheet-bg"><div class="sheet ${neu ? "neu" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
   $sheet.querySelector(".sheet-bg").addEventListener("click", e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); });
 }
+// Druckansicht: Der Browser macht daraus Papier oder PDF
+const printHead = () => `<div class="print-head"><img src="logo.webp" alt="Derma Luma Aesthetics"><span>Praxisbetrieb, ausgegeben am ${fmtDT(new Date().toISOString())}</span></div>`;
+const printBtn = `<button class="btn sec" id="prn" style="margin-top:8px">Drucken oder als PDF sichern</button>`;
+function armPrint() { const b = document.getElementById("prn"); if (b) b.onclick = () => { document.body.classList.add("haspaper"); window.print(); }; }
+addEventListener("afterprint", () => document.body.classList.remove("haspaper"));
 function closeSheet() { $sheet.innerHTML = ""; state.key = null; stopCam(); }
 function on(sel, ev, fn, root = document) { root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
 
@@ -516,16 +538,17 @@ function drawToday() {
       cta: "Lagerorte zählen", text: `Noch offen: ${act.filter(a => !a.done_this_week).map(a => a.name).join(", ")}.` });
   }
   steps.push(check("close"));
-  const by = id => steps.find(s => s.id === id), off = occ || !T.suggested.isWorkday;
+  const by = id => steps.find(s => s.id === id), off = occ || !T.suggested.isWorkday, shut = occ ? occ.reason : T.closed;
   const [ch, cm] = (T.hours?.close_time || "18:00").split(":").map(Number), late = h >= ch - 1;
   let next = null;
   if (!off || T.runs.length) next = !by("open").done && !late ? by("open") : by("inv") && !by("inv").done && !late ? by("inv") : !by("close").done ? by("close") : null;
   const site = T.site.code === "RH" ? "rhaunen" : "karlsruhe";
   let html = `<div class="hero" style="background-image:url(raum-${site}.webp)"><img src="logo.webp" alt="Derma Luma Aesthetics"><h1>${h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend"}</h1><p>${fmtDate(T.date)}, ${esc(T.site.name)}</p></div><div class="cols heute"><div>`;
   html += next ? `<div class="next"><div class="lab">${next.part ? "Angefangen" : "Als Nächstes"}</div><h2>${next.title}</h2><p>${esc(next.text)}</p><button class="btn" ${next.attr}>${next.cta}</button></div>`
-    : off && !T.runs.length ? `<div class="next"><div class="lab">Heute</div><h2>Kein Arbeitstag</h2><p style="margin:0">${occ ? esc(occ.reason) + "." : "Laut Plan ist an diesem Standort heute geschlossen."} Checklisten kannst du unten trotzdem öffnen.</p></div>`
+    : off && !T.runs.length ? `<div class="next"><div class="lab">Heute</div><h2>Kein Arbeitstag</h2><p style="margin:0">${shut ? esc(shut) + "." : "Laut Plan ist an diesem Standort heute geschlossen."} Checklisten kannst du unten trotzdem öffnen.</p></div>`
     : `<div class="next ready"><div class="lab">Heute</div><h2>Alles erledigt</h2><p>Die Praxis ist geschlossen und unterschrieben.</p></div>`;
   html += `<div class="block">Ablauf heute</div><ul class="steps">${steps.map(s => `<li><button class="step ${s.done ? "done" : s === next ? "now" : s.part ? "part" : ""}" ${s.attr}><span class="dot"><i>${s.done ? ic("check") : ""}</i></span><span class="tx"><b>${s.title}</b><span class="sub">${esc(s.sub)}</span></span>${ic("go", "go")}</button></li>`).join("")}</ul></div><div>`;
+  html += notesHtml(T.notes || []);
   html += `<div class="block">Wie geht das?</div><button class="ask" data-tabgo="wissen">${ic("search")}<span>In ${state.kb ? state.kb.length + " " : ""}Anleitungen suchen</span></button>`;
   if (state.kb?.length) html += `<div class="chips">${state.kb.slice(0, 4).map(a => `<button data-kb="${esc(a.slug)}">${esc(a.title)}</button>`).join("")}</div>`;
   html += `<div class="block">Heute unterschrieben</div>` + (T.runs.length ? `<div class="list">${[...T.runs].reverse().map(r => `<button class="rowbtn" data-run="${esc(r.id)}"><span class="grow"><b>${esc(r.template_name)}</b><br><span class="sub">${esc(r.signed_by_name)}, ${fmtTime(r.signed_at)} Uhr${r.corrects_run_id ? ", Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">vollständig</span>`}</button>`).join("")}</div>` : `<p class="sub" style="margin:0">Noch nichts. Jede unterschriebene Checkliste steht hier mit Name und Uhrzeit.</p>`);
@@ -534,6 +557,51 @@ function drawToday() {
   on("[data-tabgo]", "click", e => { state.focus = e.currentTarget.dataset.tabgo === "wissen"; go(e.currentTarget.dataset.tabgo); });
   on("[data-run]", "click", e => showRun(e.currentTarget.dataset.run, false));
   on("[data-kb]", "click", e => showKbBySlug(e.currentTarget.dataset.kb));
+  document.getElementById("nadd").onclick = () => noteSheet();
+  on("[data-ndone]", "click", e => noteDone(T.notes.find(n => n.id === e.currentTarget.dataset.ndone)));
+}
+
+// ======================= Notizen fürs Team =======================
+const NOTE = { info: ["Info", ""], task: ["Aufgabe", "warn"], defect: ["Defekt", "bad"] };
+const when = iso => { const d = new Date(iso).toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" }); return d === new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" }) ? `heute, ${fmtTime(iso)} Uhr` : fmtDate(d); };
+function notesHtml(ns) {
+  return `<div class="block">Notizen fürs Team<span>${ns.length || ""}</span></div>${ns.length ? `<div class="list notes" style="margin-bottom:10px">${ns.map(n => `<div class="rowbtn"><span class="grow"><p>${esc(n.body)}</p><span class="sub">${NOTE[n.kind][0]} von ${esc(n.created_by_name)}, ${when(n.created_at)}</span></span><button class="btn small sec" style="width:auto" data-ndone="${esc(n.id)}">${n.kind === "info" ? "Gelesen" : "Erledigt"}</button></div>`).join("")}</div>` : ""}<button class="ask" id="nadd"><span>Notiz für die nächste Schicht schreiben</span></button>`;
+}
+const nameChips = ps => `<div class="chips" id="nwho" style="margin-top:6px">${ps.map(p => `<button data-w="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>`;
+function noteSheet(kind = "") {
+  const T = state.today, d = state.noteDraft || (state.noteDraft = { body: "" }); let who = ""; d.kind = kind || d.kind;
+  if (!T.staff.length) return alertSheet("Dafür muss zuerst jemand mit PIN angelegt sein.");
+  sheet(`<h2>Notiz fürs Team</h2><p class="sub">Steht auf „Heute“, bis sie jemand abhakt.</p>
+    <div class="chips" id="nkind">${Object.entries({ info: "Nur zur Info", task: "Bitte erledigen", defect: "Etwas ist kaputt" }).map(([k, l]) => `<button data-nk="${k}" class="${d.kind === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <label class="f" for="nb">Worum geht es?</label><textarea id="nb" rows="3" maxlength="500" placeholder="z. B. Drucker zieht kein Papier ein">${esc(d.body)}</textarea>
+    <p class="sub small" style="margin:6px 0 0">Bitte keine Namen von Patienten.</p>
+    <label class="f">Wer schreibt?</label>${nameChips(T.staff)}
+    <div class="err" id="nerr" hidden style="margin-top:12px"></div>
+    <button class="btn" id="nsave" style="margin-top:16px">Notiz speichern</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+  const nb = document.getElementById("nb"), er = document.getElementById("nerr"), sv = document.getElementById("nsave"), bad = m => { er.textContent = m; er.hidden = false; };
+  const pick = (sel, el) => { $sheet.querySelectorAll(sel).forEach(x => x.classList.toggle("on", x === el)); er.hidden = true; };
+  nb.oninput = () => { d.body = nb.value; er.hidden = true; };
+  on("[data-nk]", "click", e => { d.kind = e.currentTarget.dataset.nk; pick("[data-nk]", e.currentTarget); }, $sheet);
+  on("[data-w]", "click", e => { who = e.currentTarget.dataset.w; pick("[data-w]", e.currentTarget); }, $sheet);
+  document.getElementById("cl").onclick = closeSheet;
+  sv.onclick = async () => {
+    if (!d.kind) return bad("Bitte oben wählen, worum es geht.");
+    if (nb.value.trim().length < 3) { nb.focus(); return bad("Bitte schreib kurz, worum es geht."); }
+    if (!who) return bad("Bitte tippe auf deinen Namen.");
+    sv.disabled = true;
+    try { T.notes = (await api("note_add", { note: { kind: d.kind, body: nb.value, staff_id: who } })).notes; state.noteDraft = null; closeSheet(); if (state.tab === "heute") drawToday(); }
+    catch (e) { sv.disabled = false; bad(e.message); }
+  };
+}
+function noteDone(n) {
+  const T = state.today; if (!n) return;
+  sheet(`<h2>${n.kind === "info" ? "Gelesen von" : "Erledigt von"}</h2><p class="sub">${esc(n.body)}</p>${nameChips(T.staff)}<div class="err" id="nerr" hidden style="margin-top:12px"></div><button class="btn sec" id="cl" style="margin-top:16px">Abbrechen</button>`);
+  document.getElementById("cl").onclick = closeSheet;
+  on("[data-w]", "click", async e => {
+    const bs = $sheet.querySelectorAll("[data-w]"); bs.forEach(b => { b.disabled = true; }); e.currentTarget.classList.add("on");
+    try { T.notes = (await api("note_done", { note: { id: n.id, staff_id: e.currentTarget.dataset.w } })).notes; closeSheet(); if (state.tab === "heute") drawToday(); }
+    catch (x) { bs.forEach(b => { b.disabled = false; b.classList.remove("on"); }); const er = document.getElementById("nerr"); if (er) { er.textContent = x.message; er.hidden = false; } }
+  }, $sheet);
 }
 
 // ======================= Checkliste =======================
@@ -604,13 +672,14 @@ function signSheet(ctx) {
         items: ctx.tpl.items.map(i => ({ item_id: i.id, status: ctx.answers[i.id].status, value: ctx.answers[i.id].value ?? null, comment: ctx.answers[i.id].comment || null })),
       }});
       localStorage.removeItem(draftKey(ctx.tpl.id));
-      doneSheet(`${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}`, "heute");
+      doneSheet(`${esc(res.signed_by)} · ${fmtTime(res.signed_at)} Uhr${res.not_done_count ? ` · ${res.not_done_count} Punkt(e) nicht erledigt – Kamran sieht das im Protokoll.` : ""}`, "heute", ctx.kind === "close");
     } });
 }
-function doneSheet(text, backTab) {
+function doneSheet(text, backTab, note) {
   sheet(`<div class="big">${ic("check")}</div><h2 class="center">Unterschrieben</h2><p class="sub center">${text}</p>
-    <button class="btn" id="fin">Fertig</button>`);
+    <button class="btn" id="fin">Fertig</button>${note ? `<button class="btn sec" id="fnote" style="margin-top:8px">Notiz für morgen schreiben</button>` : ""}`);
   document.getElementById("fin").onclick = () => { closeSheet(); go(backTab); };
+  if (note) document.getElementById("fnote").onclick = () => { closeSheet(); go(backTab); noteSheet(); };
 }
 function alertSheet(msg) { sheet(`<p>${esc(msg)}</p><button class="btn" id="okx">OK</button>`); document.getElementById("okx").onclick = closeSheet; }
 
@@ -619,26 +688,40 @@ async function showRun(id, admin, redo) {
   try {
     const { run, items } = await api(admin ? "admin_run_detail" : "run_detail", { run_id: id }, { admin });
     const nd = items.filter(i => i.status !== "done"), list = xs => `<table>${xs.map(i => `<tr><td style="width:32px;color:var(${i.status === "done" ? "--ok" : "--bad"})">${ic(i.status === "done" ? "check" : "x")}</td><td>${esc(i.text)}${i.value != null ? ` <b>${esc(i.value)}</b>` : ""}${i.comment ? `<div class="small" style="color:var(--bad)">${esc(i.comment)}</div>` : ""}</td></tr>`).join("")}</table>`;
-    sheet(`<h2>${esc(run.template_name)}</h2><p class="sub">${fmtDate(run.business_date)}, unterschrieben von ${esc(run.signed_by_name)} um ${fmtTime(run.signed_at)} Uhr${run.corrects_run_id ? " (Korrektur)" : ""}. Vorlage v${run.template_version}</p>
+    sheet(`${printHead()}<h2>${esc(run.template_name)}</h2><p class="sub">${fmtDay(run.business_date)}, unterschrieben von ${esc(run.signed_by_name)} um ${fmtTime(run.signed_at)} Uhr${run.corrects_run_id ? " (Korrektur)" : ""}. Vorlage v${run.template_version}</p>
       ${run.override_reason ? `<div class="note">Andere Variante als vorgeschlagen (${VAR[run.variant]} statt ${VAR[run.suggested_variant]}): ${esc(run.override_reason)}</div>` : ""}
       ${nd.length ? `<div class="block">Offen geblieben<span>${nd.length}</span></div>${list(nd)}<div class="block">Erledigt<span>${items.length - nd.length}</span></div>` : ""}${list(items.filter(i => i.status === "done"))}
-      <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${redo ? `<button class="btn sec" id="redo" style="margin-top:8px">Korrigieren und neu unterschreiben</button>` : ""}`);
-    document.getElementById("cl").onclick = closeSheet;
+      <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${admin ? printBtn : ""}${redo ? `<button class="btn sec" id="redo" style="margin-top:8px">Korrigieren und neu unterschreiben</button>` : ""}`);
+    document.getElementById("cl").onclick = closeSheet; armPrint();
     if (redo) document.getElementById("redo").onclick = () => { closeSheet(); startChecklist(redo); };
   } catch (e) { alertSheet(e.message); }
 }
 
 // ======================= Inventur =======================
+// Im Keller gibt es kein Netz: Listen liegen als Kopie auf dem Gerät, Fotos warten hier auf den Versand.
+const invCache = {
+  get() { try { return JSON.parse(localStorage.getItem("praxis.invcache") || "null") || { s: {} }; } catch { return { s: {} }; } },
+  put(f) { const c = this.get(); f(c); try { localStorage.setItem("praxis.invcache", JSON.stringify(c)); } catch { /* Speicher voll: dann nur online */ } },
+};
+function photoBox(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open("praxis", 1); o.onupgradeneeded = () => o.result.createObjectStore("fotos"); o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const t = o.result.transaction("fotos", mode), r = fn(t.objectStore("fotos")); t.oncomplete = () => { o.result.close(); res(r.result); }; t.onerror = t.onabort = () => { o.result.close(); rej(t.error); }; };
+  });
+}
+addEventListener("online", () => state.sendPhotos?.());
 async function renderInventory() {
   const n = ++state.nav;
   if (state.inv) drawInvOverview(); else $app.innerHTML = header("Inventur", "") + `<div class="spin">Lädt …</div>`;
-  try { state.inv = await api("inventory_overview"); }
-  catch (e) { if (n === state.nav) $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
+  const kept = invCache.get();
+  try { state.inv = await api("inventory_overview", {}, { ms: kept.o ? 8000 : 25000 }); invCache.put(c => { c.o = state.inv; }); }
+  catch (e) { if (e.net && kept.o) { if (n === state.nav) { state.inv = kept.o; drawInvOverview(); } return; } if (n === state.nav) $app.innerHTML = header("Inventur", "") + `<div class="err">${esc(e.message)}</div>`; return; }
   if (n !== state.nav) return;
   drawInvOverview();
   // Nachbestellen: alles, was bei der letzten Zählung unter dem Mindestbestand lag
-  const sheets = await Promise.all(state.inv.areas.filter(a => a.article_count && a.last).map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
-  state.sheets = sheets;
+  const areas = state.inv.areas.filter(a => a.article_count), got = await Promise.all(areas.map(a => api("inventory_sheet", { area_id: a.id }).catch(() => null)));
+  invCache.put(c => { got.forEach((s, i) => { if (s) c.s[areas[i].id] = s; }); });
+  state.sheets = got.filter((_, i) => areas[i].last); state.known = got.filter(Boolean);
   if (n === state.nav) drawOrder();
 }
 function drawInvOverview() {
@@ -698,24 +781,53 @@ async function openInventorySheet(areaId) {
   const n = ++state.nav;
   $app.innerHTML = header("Inventur", "", true) + `<div class="spin">Lädt …</div>`;
   let S;
-  try { S = await api("inventory_sheet", { area_id: areaId }); }
-  catch (e) { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; }
+  const kept = invCache.get().s[areaId]; let offline = false;
+  try { S = await api("inventory_sheet", { area_id: areaId }, { ms: kept ? 8000 : 25000 }); invCache.put(c => { c.s[areaId] = S; }); }
+  catch (e) { if (e.net && kept) { S = kept; offline = true; } else { $app.innerHTML = header("Inventur", "", true) + `<div class="err">${esc(e.message)}</div>`; document.getElementById("back").onclick = () => go("inventur"); return; } }
   if (n !== state.nav) return;
   const draft = JSON.parse(localStorage.getItem(invDraftKey(areaId)) || "{}");
-  const ctx = { S, qty: {}, com: draft.com || {}, exp: {}, opn: {}, bad: {}, pho: draft.pho || {}, busy: {}, perr: {} };
+  // Läuft für diesen Lagerort noch ein Foto-Versand, mit demselben Stand weiterarbeiten
+  const old = state.count?.S.area.id === areaId && !state.count.done ? state.count : null;
+  const ctx = state.count = old ? Object.assign(old, { S, offline }) : { S, offline, wait: draft.wait || {}, qty: {}, com: draft.com || {}, exp: {}, opn: {}, bad: {}, pho: draft.pho || {}, busy: {}, perr: {} };
   for (const a of S.articles) {
+    if (old && a.id in ctx.qty) continue;
     ctx.qty[a.id] = draft.qty && draft.qty[a.id] !== undefined ? draft.qty[a.id] : a.previous_qty;
     ctx.exp[a.id] = draft.exp && draft.exp[a.id] !== undefined ? draft.exp[a.id] : a.previous_expiry;
     ctx.opn[a.id] = draft.opn?.[a.id] ?? a.previous_opened;
     // Der Server löscht nie unterschriebene Fotos nach sieben Tagen
     if (ctx.pho[a.id] && Date.now() - Date.parse(ctx.pho[a.id].created_at) > 6 * 864e5) delete ctx.pho[a.id];
   }
-  drawInventory(ctx);
+  state.sendPhotos = () => sendPhotos(ctx);
+  drawInventory(ctx); sendPhotos(ctx);
+}
+const boxKey = (ctx, id) => `${ctx.S.area.id}|${id}`;
+// Foto hochladen und prüfen lassen. Ohne Netz bleibt es auf dem Gerät, bis die Verbindung wieder da ist.
+async function sendPhoto(ctx, id, image) {
+  ctx.busy[id] = true; ctx.perr[id] = undefined; ctx.show(id);
+  try {
+    ctx.pho[id] = await api("inventory_photo", { photo: { area_id: ctx.S.area.id, article_id: id, image } });
+    if (ctx.wait[id]) { delete ctx.wait[id]; photoBox("readwrite", b => b.delete(boxKey(ctx, id))).catch(() => {}); }
+    // Ein leeres Datum füllt das Foto vor, Eingetragenes bleibt stehen
+    const p = ctx.pho[id]; if (!ctx.exp[id] && !ctx.bad[id] && p.ai_expiry && p.ai_match !== false) ctx.exp[id] = p.ai_expiry;
+  } catch (x) {
+    if (!x.net) { ctx.perr[id] = x.message; delete ctx.wait[id]; }
+    else try { await photoBox("readwrite", b => b.put(image, boxKey(ctx, id))); ctx.wait[id] = 1; delete ctx.pho[id]; } catch { ctx.perr[id] = "Kein Netz, das Foto konnte nicht gespeichert werden"; }
+  }
+  delete ctx.busy[id]; ctx.show(id);
+}
+async function sendPhotos(ctx) {
+  if (ctx.sending || ctx.done) return; ctx.sending = true;
+  for (const id of Object.keys(ctx.wait)) {
+    const image = await photoBox("readonly", b => b.get(boxKey(ctx, id))).catch(() => null);
+    if (!image) { delete ctx.wait[id]; ctx.show(id); continue; }
+    await sendPhoto(ctx, id, image); if (ctx.wait[id]) break; // immer noch kein Netz
+  }
+  ctx.sending = false;
 }
 function drawInventory(ctx) {
   state.nav++;
   const { S } = ctx;
-  const save = () => { if (!ctx.done) localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com, exp: ctx.exp, opn: ctx.opn, pho: ctx.pho })); };
+  const save = () => { if (!ctx.done) localStorage.setItem(invDraftKey(S.area.id), JSON.stringify({ qty: ctx.qty, com: ctx.com, exp: ctx.exp, opn: ctx.opn, pho: ctx.pho, wait: ctx.wait })); };
   // Überlauf (Keller): nur zeigen, was dort liegt, zuletzt lag oder gerade hinzugefügt wurde
   const spill = S.area.overflow, filled = a => ![null, undefined, ""].includes(ctx.qty[a.id]);
   const shown = spill ? S.articles.filter(a => a.previous_qty || a.previous_opened || ctx.opn[a.id] || filled(a) && !(a.previous_qty === 0 && Number(ctx.qty[a.id]) === 0)) : S.articles, rest = spill ? S.articles.filter(a => !shown.includes(a)) : [];
@@ -723,7 +835,7 @@ function drawInventory(ctx) {
   // Nachweis: Ablaufdatum und Foto, solange etwas da ist. Unverändertes braucht vier Wochen lang kein neues Foto.
   const proves = a => a.proof && filled(a) && Number(ctx.qty[a.id]) > 0;
   const carried = a => a.photo_valid && Number(ctx.qty[a.id]) === a.previous_qty && ctx.exp[a.id] === a.previous_expiry;
-  const lacks = a => !filled(a) ? "Menge" : !proves(a) ? null : !ctx.exp[a.id] ? "Datum" : !ctx.pho[a.id] && !carried(a) ? "Foto" : null;
+  const lacks = a => !filled(a) ? "Menge" : !proves(a) ? null : !ctx.exp[a.id] ? "Datum" : !ctx.pho[a.id] && !ctx.wait[a.id] && !carried(a) ? "Foto" : null;
   const open = shown.filter(lacks), missing = open.length, onlyQty = open.every(a => lacks(a) === "Menge"), busy = Object.keys(ctx.busy).length;
   // Gleiche Regel wie photoCheck auf dem Server
   const deviates = a => { const p = proves(a) && ctx.pho[a.id]; return !p ? [] : [p.ai_match === false && "Artikel", p.ai_qty !== null && Number(p.ai_qty) !== Number(ctx.qty[a.id]) && "Menge", p.ai_expiry && p.ai_expiry.slice(0, 7) !== (ctx.exp[a.id] || "").slice(0, 7) && "Ablaufdatum"].filter(Boolean); };
@@ -731,15 +843,18 @@ function drawInventory(ctx) {
     if (!proves(a)) return "";
     const p = ctx.pho[a.id], dev = deviates(a), saw = p && [p.ai_qty !== null && `${p.ai_qty} ${a.unit}`, p.ai_expiry && `Ablauf ${fmtExp(p.ai_expiry)}`].filter(Boolean).join(", ");
     const res = ctx.busy[a.id] ? "Foto wird geprüft …" : ctx.perr[a.id] ? `<span class="pill bad">${esc(ctx.perr[a.id])}</span>`
+      : ctx.wait[a.id] ? "Foto auf dem Gerät gespeichert, wird bei Netz geprüft"
       : !p ? carried(a) ? "Foto der letzten Zählung gilt noch" : ""
       : dev.length ? `<span class="pill warn">${esc(dev.join(" und "))} prüfen</span> ${p.ai_match === false ? esc(p.ai_note || "Das Foto zeigt etwas anderes.") : `Auf dem Foto: ${esc(saw)}<button data-take="${a.id}">Übernehmen</button>`}`
       : p.ai_qty !== null && p.ai_expiry ? `<span class="pill ok">Foto passt</span>` : `Foto gespeichert. ${saw ? `Erkannt: ${esc(saw)}. Den Rest bitte selbst prüfen.` : "Nicht automatisch lesbar, bitte selbst prüfen."}`;
     return `<div class="proof"><input type="text" inputmode="numeric" data-exp="${a.id}" aria-label="Frühestes Ablaufdatum ${esc(a.name)}" placeholder="MM/JJJJ" value="${esc(ctx.bad[a.id] ?? fmtExp(ctx.exp[a.id]))}">
-      <button class="btn small ${p || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
+      <button class="btn small ${p || ctx.wait[a.id] || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
   };
+  const waiting = Object.keys(ctx.wait).length;
   let html = header(S.area.name, S.last ? `Letzte Zählung ${fmtDT(S.last.signed_at)} · ${S.last.signed_by_name}` : "Erste Zählung", true);
+  if (ctx.offline || waiting) html += `<div class="note">${waiting ? `${waiting} ${waiting === 1 ? "Foto wartet" : "Fotos warten"} auf Netz.` : "Ohne Netz geöffnet."} Zähle einfach weiter, alles bleibt auf diesem Gerät gespeichert. Zum Unterschreiben brauchst du wieder Netz.</div>`;
   if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt. Scanne oder fotografiere das erste Produkt.</div>`;
-  else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd">Artikel hinzufügen</button>`;
+  else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd" style="margin-bottom:10px">Artikel hinzufügen</button>`;
   html += `<button class="btn sec" id="iscan" style="margin-bottom:10px">${ic("scan")}<span>Produkt scannen oder neu anlegen</span></button>`;
   if (S.articles.length && !(spill && shown.length < 8)) html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
   if (S.articles.length) html += `<p class="sub"><b>Zähle nur volle, ungeöffnete Packungen.</b> Ist eine offen, kreuze „angebrochen“ an.</p>`;
@@ -765,7 +880,7 @@ function drawInventory(ctx) {
   const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); document.getElementById("inone").hidden = !w || !!document.querySelector(".inv:not([hidden])"); };
   const is = document.getElementById("isearch"); if (is) is.oninput = () => { ctx.search = is.value; filter(); }; filter();
   const redraw = () => { save(); const y = scrollY, d = document.activeElement?.dataset || {}, k = ["q", "exp", "com"].find(x => d[x]); drawInventory(ctx); scrollTo(0, y); if (k) { const el = document.querySelector(`[data-${k}="${d[k]}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
-  ctx.live = redraw;
+  ctx.live = redraw; ctx.show = id => { save(); if (ctx.live && document.querySelector(`[data-row="${id}"]`)) ctx.live(); };
   document.getElementById("iscan").onclick = () => { save(); scanSheet(ctx); };
   document.getElementById("inew").onclick = () => newArticle(ctx, { name: (ctx.search || "").trim() });
   const add = document.getElementById("iadd"); if (add) add.onclick = () => {
@@ -788,14 +903,9 @@ function drawInventory(ctx) {
   on("[data-shoot]", "click", e => { ctx.shoot = e.currentTarget.dataset.shoot; cam.value = ""; cam.click(); });
   if (cam) cam.onchange = async () => {
     const f = cam.files[0], id = ctx.shoot; if (!f) return;
-    const show = () => { save(); if (ctx.live && document.querySelector(`[data-row="${id}"]`)) ctx.live(); };
-    ctx.busy[id] = true; ctx.perr[id] = undefined; show();
-    try { ctx.pho[id] = await api("inventory_photo", { photo: { area_id: S.area.id, article_id: id, image: await shrink(f) } }); }
-    catch (x) { ctx.perr[id] = x.message; }
-    delete ctx.busy[id];
-    // Ein leeres Datum füllt das Foto vor, Eingetragenes bleibt stehen
-    const p = ctx.pho[id]; if (p && !ctx.exp[id] && !ctx.bad[id] && p.ai_expiry && p.ai_match !== false) ctx.exp[id] = p.ai_expiry;
-    show();
+    ctx.busy[id] = true; ctx.perr[id] = undefined; ctx.show(id);
+    let image; try { image = await shrink(f); } catch (x) { delete ctx.busy[id]; ctx.perr[id] = x.message; return ctx.show(id); }
+    await sendPhoto(ctx, id, image);
   };
   on("[data-com]", "input", e => { ctx.com[e.currentTarget.dataset.com] = e.currentTarget.value; save(); });
   const b = document.getElementById("inv-sign"); if (b) b.onclick = async () => {
@@ -804,16 +914,17 @@ function drawInventory(ctx) {
       const row = document.querySelector(`[data-row="${open[0].id}"]`), w = lacks(open[0]); row.scrollIntoView({ block: "center" });
       return row.querySelector(w === "Menge" ? "[data-q]" : w === "Datum" ? "[data-exp]" : "[data-shoot]").focus({ preventScroll: true });
     }
+    if (waiting) { b.disabled = true; b.textContent = "Fotos werden gesendet …"; await sendPhotos(ctx); if (document.contains(b)) redraw(); return Object.keys(ctx.wait).length ? alertSheet("Noch kein Netz. Deine Zählung und die Fotos sind auf diesem Gerät gespeichert. Unterschreibe, sobald du wieder Netz hast.") : undefined; }
     const odd = shown.filter(a => deviates(a).length).length;
     const diff = shown.filter(a => a.previous_qty !== null && Number(ctx.qty[a.id]) !== Number(a.previous_qty)).length;
     const low = shown.filter(isLow).length;
-    let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.message); }
+    let staff; try { staff = await staffList(); } catch (e) { return alertSheet(e.net ? "Kein Netz. Deine Zählung ist auf diesem Gerät gespeichert. Unterschreibe, sobald du wieder Netz hast." : e.message); }
     pinSheet({ title: "Inventur unterschreiben", sub: `${S.area.name} · ${shown.length} Artikel${diff ? ` · ${diff} geändert` : ""}${low ? ` · ${low} unter Mindestbestand` : ""}${odd ? ` · ${odd} ${odd === 1 ? "weicht" : "weichen"} vom Foto ab` : ""}`, staff,
       confirm: "Mit deiner PIN bestätigst du, dass du Mengen und Ablaufdaten selbst geprüft hast.",
       submit: async (staffId, pin) => {
         const r = await api("inventory_sign", { count: { area_id: S.area.id, staff_id: staffId, pin, lines: shown.map(a => ({ article_id: a.id, counted_qty: Number(ctx.qty[a.id]), opened: !!ctx.opn[a.id], comment: ctx.com[a.id] || null, expiry_date: ctx.exp[a.id] || null, photo_id: ctx.pho[a.id]?.id || null })) } });
         ctx.done = true;
-        localStorage.removeItem(invDraftKey(S.area.id));
+        localStorage.removeItem(invDraftKey(S.area.id)); invCache.put(c => { delete c.s[S.area.id]; });
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
       } });
   };
@@ -873,7 +984,7 @@ function jumpTo(ctx, id, expiry) {
   const q = row.querySelector("[data-q]"); q.focus({ preventScroll: true }); q.select();
 }
 // Alle Produkte, die dieses Gerät kennt: dieser Lagerort zuerst, dann die übrigen
-const knownArticles = ctx => { const m = new Map(ctx.S.articles.map(a => [a.id, a])); (state.sheets || []).filter(Boolean).forEach(s => s.articles.forEach(a => m.has(a.id) || m.set(a.id, a))); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); };
+const knownArticles = ctx => { const m = new Map(ctx.S.articles.map(a => [a.id, a])); (state.known || []).forEach(s => s.articles.forEach(a => m.has(a.id) || m.set(a.id, a))); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); };
 async function addAndJump(ctx, article, expiry, btn) {
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Wird gespeichert …"; $sheet.querySelector("#serr")?.remove();
   try {
@@ -1422,11 +1533,11 @@ function attention(D) {
   }
   for (const r of live(D.runs, "corrects_run_id").filter(r => r.business_date >= from && r.not_done_count)) add(false, `${r.not_done_count} Punkt(e) nicht erledigt`, `${r.template_name}, ${name(r.site_id)}, ${fmtDate(r.business_date)}, ${r.signed_by_name}`, "protokoll", `data-run="${r.id}"`);
   for (const s of D.sites) {
-    const runs = D.runs.filter(r => r.site_id === s.id), first = runs.map(r => r.business_date).sort()[0], hrs = D.hours.filter(h => h.site_id === s.id);
-    if (!first && hrs.length) add(false, `${s.name}: noch keine Checkliste unterschrieben`, "Die Protokolle beginnen mit der ersten Unterschrift", "protokoll");
+    const runs = D.runs.filter(r => r.site_id === s.id), first = s.live_from, hrs = D.hours.filter(h => h.site_id === s.id);
+    // Fehlendes zählt erst ab der Freigabe, vorher ist alles Aufbau und Probe
     if (first) for (let n = 1; n <= 7; n++) {
       const d = back(n), wd = new Date(d + "T12:00:00Z").getUTCDay();
-      if (d < first || !hrs.some(h => h.weekday === wd) || D.occupancy.some(o => o.site_id === s.id && o.weekday === wd)) continue;
+      if (d < first || !hrs.some(h => h.weekday === wd) || D.occupancy.some(o => o.site_id === s.id && o.weekday === wd) || (D.closed_days || []).some(c => c.site_id === s.id && c.date === d)) continue;
       const miss = ["open", "close"].filter(k => !runs.some(r => r.business_date === d && r.kind === k));
       if (miss.length) add(true, `${miss.map(k => KIND[k]).join(" und ")} nicht unterschrieben`, `${s.name}, ${fmtDate(d)}`, "protokoll");
     }
@@ -1438,6 +1549,7 @@ function attention(D) {
     if (!D.devices.some(d => d.site_id === s.id && d.active)) add(false, `${s.name}: kein Gerät eingerichtet`, "Auf dem Praxisgerät unter Geräte einrichten", "geraete");
     if (!s.sumup_merchant_code) add(false, `${s.name}: SumUp noch nicht verbunden`, "Händlercode unter Standorte eintragen", "standorte");
   }
+  for (const n of (D.notes || []).filter(n => !n.done_at && n.kind !== "info")) add(n.kind === "defect", n.kind === "defect" ? "Defekt gemeldet" : "Offene Aufgabe", `${n.body.slice(0, 90)}${n.body.length > 90 ? " …" : ""} (${name(n.site_id)}, ${n.created_by_name}, ${when(n.created_at)})`, "notizen");
   const nopin = D.staff.filter(p => p.active && !p.has_pin);
   if (nopin.length) add(false, `${nopin.length} Person(en) ohne PIN`, nopin.map(p => p.name).join(", "), "personen");
   for (const l of D.expiring || []) add(expDays(l.expiry_date) < 0, `${l.article_name} ${expDays(l.expiry_date) < 0 ? "ist abgelaufen" : "läuft bald ab"}`, `${name(l.site_id)}, ${l.area}, früheste Packung ${fmtExp(l.expiry_date)}`, "inventuren", `data-cnt="${l.count_id}"`);
@@ -1473,8 +1585,8 @@ $app.addEventListener("input", () => { adm.dirty = true; });
 function drawAdmin() {
   adm.dirty = false;
   setTabs();
-  const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"]];
-  let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
+  const D = adm.data, views = [["ueberblick","Überblick"],["protokoll","Protokolle"],["abschluesse","Tagesabschlüsse"],["inventuren","Inventuren"],["notizen","Notizen"],["artikel","Artikel"],["personen","Personen"],["geraete","Geräte"],["wissen","Wissen"],["standorte","Standorte"],["freigabe","Freigabe"]];
+  let html = header("Verwaltung", "") + `<div class="cols adm"><div class="adnav">${views.map(([k,l]) => `<button class="${adm.view === k || adm.view === "mengen" && k === "artikel" ? "on" : ""}" data-v="${k}">${l}</button>`).join("")}<button id="lo" class="muted">Abmelden</button></div><div>`;
   const siteName = id => D.sites.find(s => s.id === id)?.name || "–";
   if (adm.view === "ueberblick") {
     const A = attention(D), t = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
@@ -1482,10 +1594,25 @@ function drawAdmin() {
       <div class="block">Braucht deine Aufmerksamkeit<span>${A.length || ""}</span></div>${A.length ? `<div class="list">${A.map(a => `<button class="alert" ${a.attr || `data-v="${a.view}"`}><i class="${a.bad ? "bad" : ""}"></i><span class="grow"><b>${esc(a.title)}</b><br><span class="sub">${esc(a.sub)}</span></span></button>`).join("")}</div>` : `<div class="empty">${ic("check")}<b>Alles in Ordnung</b>In den letzten 7 Tagen ist nichts aufgefallen.</div>`}`;
   }
   if (adm.view === "protokoll") {
-    html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
+    html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><button class="btn sec" id="mon" style="margin-top:10px">Monatsprotokoll drucken</button><div class="list" style="margin-top:10px">`;
     const runs = D.runs.filter(r => !adm.site || r.site_id === adm.site);
     html += runs.map(r => `<button class="rowbtn" data-run="${r.id}"><span style="flex:1"><b>${esc(r.template_name)}</b><br><span class="sub">${siteName(r.site_id)} · ${fmtDT(r.signed_at)} · ${esc(r.signed_by_name)}${r.override_reason ? " · Variante abweichend" : ""}${r.corrects_run_id ? " · Korrektur" : ""}</span></span>${r.not_done_count ? `<span class="pill warn">${r.not_done_count} offen</span>` : `<span class="pill ok">ok</span>`}</button>`).join("") || `<p class="sub">Noch keine Protokolle.</p>`;
     html += `</div>`;
+  }
+  if (adm.view === "notizen") {
+    const ns = [...(D.notes || [])].sort((a, b) => !!a.done_at - !!b.done_at);
+    html += ns.length ? `<div class="list notes">${ns.map(n => `<div class="rowbtn"><span class="grow"><p>${esc(n.body)}</p><span class="sub">${siteName(n.site_id)}, ${esc(n.created_by_name)}, ${when(n.created_at)}${n.done_at ? `<br>${n.kind === "info" ? "Gelesen" : "Erledigt"} von ${esc(n.done_by_name)}, ${when(n.done_at)}` : ""}</span></span><span class="pill ${n.done_at ? "ok" : NOTE[n.kind][1]}">${NOTE[n.kind][0]}</span></div>`).join("")}</div>` : `<div class="empty">${ic("check")}<b>Noch keine Notizen</b>Das Team schreibt sie auf „Heute“, abgehakt wird auch dort.</div>`;
+  }
+  if (adm.view === "freigabe") {
+    const td = new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" });
+    html += `<p class="sub">Solange nichts freigegeben ist, meldet die App keine fehlenden Checklisten und schickt keine Erinnerungen. Ausprobieren geht trotzdem.</p>` + D.sites.map(s => {
+      const on = s.live_from && s.live_from <= td;
+      return `<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(s.name)}</h2><span class="pill ${on ? "ok" : ""}">${on ? "Freigegeben" : s.live_from ? "Ab " + esc(s.live_from.split("-").reverse().join(".")) : "Im Aufbau"}</span></div>
+        <label class="f" for="lf-${s.id}">Das Team arbeitet damit ab</label><input type="date" id="lf-${s.id}" value="${esc(s.live_from || "")}">
+        <label class="f" for="le-${s.id}">Erinnerungen per E-Mail an</label><input type="email" id="le-${s.id}" value="${esc(s.reminder_email || D.me || "")}" placeholder="Leer lassen für keine E-Mails">
+        <p class="sub small">Es kommt nur eine E-Mail, wenn etwas offen ist: Öffnen fehlt nach 30 Minuten, Schließen oder Tagesabschluss fehlt nach einer Stunde, ein Punkt wurde nicht erledigt, die Inventur fehlt am letzten Arbeitstag der Woche. Geprüft wird stündlich.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" style="width:auto" data-rel="${s.id}">${s.live_from ? "Speichern" : "Freigeben"}</button><button class="btn small sec" style="width:auto" data-rtest="${s.id}">Testmail schicken</button>${s.live_from ? `<button class="btn small sec" style="width:auto" data-unrel="${s.id}">Freigabe zurücknehmen</button>` : ""}</div></div>`;
+    }).join("");
   }
   if (adm.view === "abschluesse") {
     html += `<select id="fs"><option value="">Alle Standorte</option>${D.sites.map(s => `<option value="${s.id}" ${adm.site === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><div class="list" style="margin-top:10px">`;
@@ -1500,7 +1627,8 @@ function drawAdmin() {
   }
   if (adm.view === "artikel") {
     const areaName = id => { const a = D.areas.find(x => x.id === id); return a ? siteName(a.site_id) + " – " + a.name : "?"; };
-    html += `<button class="btn" id="nart">Artikel anlegen</button><div>`;
+    const noMin = D.articles.filter(a => a.active && D.article_locations.some(l => l.article_id === a.id && l.min_qty === null)).length;
+    html += `<button class="btn" id="nart">Artikel anlegen</button><button class="btn sec" data-v="mengen" style="margin-top:8px">Mindestbestände eintragen${noMin ? ` (${noMin} offen)` : ""}</button><div>`;
     let cat = null; const isNew = a => a.needs_review && a.active;
     for (const a of [...D.articles.filter(isNew).map(a => ({ ...a, category: "Neu, bitte prüfen" })), ...D.articles.filter(a => !isNew(a))]) {
       if (a.category !== cat) { html += cat === null ? "" : `</div>`; cat = a.category; html += `<div class="block">${esc(cat)}</div><div class="list">`; }
@@ -1510,6 +1638,17 @@ function drawAdmin() {
     if (cat !== null) html += `</div>`;
     if (!D.articles.length) html += `<p class="sub">Noch keine Artikel. Lege jeden Artikel einmal an und hake an, in welchen Lagerorten er gezählt wird.</p>`;
     html += `</div>`;
+  }
+  if (adm.view === "mengen") {
+    html += `<button class="btn small sec" data-v="artikel">Zurück zu den Artikeln</button><p class="sub"><b>Mindestbestand:</b> Liegen weniger volle Packungen da, steht der Artikel auf der Nachbestellliste. <b>Auffüllen auf:</b> So viele sollen nach der Bestellung da sein (optional). Jede Zahl wird sofort gespeichert.</p>
+      <label class="row"><input type="checkbox" id="lonly" ${adm.onlyOpen ? "checked" : ""}> nur Artikel ohne Mindestbestand</label>`;
+    for (const ar of D.areas.filter(x => x.active && !x.overflow_of)) {
+      const rows = D.article_locations.filter(l => l.storage_area_id === ar.id).map(l => ({ l, a: D.articles.find(a => a.id === l.article_id && a.active) })).filter(x => x.a && (!adm.onlyOpen || x.l.min_qty === null)).sort((x, y) => x.a.category.localeCompare(y.a.category, "de") || x.a.name.localeCompare(y.a.name, "de"));
+      if (!rows.length) continue;
+      html += `<div class="block">${esc(siteName(ar.site_id))}, ${esc(ar.name)}</div><div class="group">${rows.map(({ l, a }) => { const st = (D.stock || []).find(s => s.article_id === a.id && s.site_id === ar.site_id && s.area === ar.name), k = `${a.id}|${ar.id}`;
+        return `<div class="inv lev" data-lev="${k}"><div class="nm"><b>${esc(a.name)}</b><small>${esc(a.unit)}${a.pack_size ? " · " + esc(a.pack_size) : ""}${st ? ` · zuletzt gezählt ${st.qty}` : ""}</small><small class="st" role="status"></small></div>
+          <label>Mindestbestand<input type="number" inputmode="numeric" min="0" data-l="min" value="${l.min_qty ?? ""}" aria-label="Mindestbestand ${esc(a.name)}"></label><label>Auffüllen auf<input type="number" inputmode="numeric" min="0" data-l="tgt" value="${l.target_qty ?? ""}" aria-label="Auffüllen auf, ${esc(a.name)}"></label></div>`; }).join("")}</div>`;
+    }
   }
   if (adm.view === "personen") {
     html += `<button class="btn" id="np">Person anlegen</button><div class="list" style="margin-top:10px">` + D.staff.map(p => {
@@ -1534,6 +1673,10 @@ function drawAdmin() {
         <div style="overflow-x:auto"><table>${[1,2,3,4,5,6,0].map(d => { const x = h.find(y => y.weekday === d); return `<tr><td style="width:40px">${WD[d]}</td><td><label class="row"><input type="checkbox" data-hd="${s.id}:${d}" ${x ? "checked" : ""}><span class="wide">Arbeitstag</span></label></td><td><input type="time" data-ho="${s.id}:${d}" value="${x ? x.open_time.slice(0,5) : "09:00"}"></td><td><input type="time" data-hc="${s.id}:${d}" value="${x ? x.close_time.slice(0,5) : "18:00"}"></td></tr>`; }).join("")}</table></div>
         <button class="btn small" data-hs="${s.id}" style="margin-top:10px">Arbeitstage speichern</button>
         <div class="row" style="margin-top:12px;gap:6px"><input type="text" data-newarea="${s.id}" placeholder="Neuer Lagerort, z. B. Kühlschrank"><button class="btn small sec" data-addarea="${s.id}">Hinzufügen</button></div>
+        <div class="block">Schließtage</div><p class="sub" style="margin:0 0 8px">Feiertage kennt die App selbst${(x => x ? `, als Nächstes ${esc(x.reason)} am ${fmtDate(x.date)}` : "")((D.closed_days || []).find(c => c.site_id === s.id && c.holiday && c.date > new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" })))}. Hier trägst du Urlaub und Brückentage ein.</p>
+        ${(D.closures || []).filter(c => c.site_id === s.id && c.to_date >= new Date().toLocaleDateString("sv-SE", { timeZone:"Europe/Berlin" })).map(c => `<div class="row" style="padding:6px 0"><span class="grow"><b>${esc(c.reason)}</b><br><span class="sub">${fmtDay(c.from_date)}${c.to_date !== c.from_date ? ` bis ${fmtDay(c.to_date)}` : ""}</span></span><button class="btn small sec" style="width:auto" data-cdel="${c.id}">Entfernen</button></div>`).join("")}
+        <div class="row" style="gap:8px"><label class="grow small">Von<input type="date" id="cf-${s.id}"></label><label class="grow small">Bis<input type="date" id="ct-${s.id}"></label></div>
+        <div class="row" style="gap:6px;margin-top:8px"><input type="text" id="cr-${s.id}" maxlength="80" aria-label="Grund" placeholder="Grund, z. B. Betriebsurlaub"><button class="btn small sec" style="width:auto" data-cadd="${s.id}">Eintragen</button></div>
         <label class="f">SumUp-Händlercode</label><input type="text" data-smc="${s.id}" value="${esc(s.sumup_merchant_code || "")}" placeholder="z. B. MH4H92C7">
         <label class="f">SumUp-Konten dieses Standorts (nur nötig, wenn sich Standorte einen Händlercode teilen)</label><input type="text" data-smu="${s.id}" value="${esc((s.sumup_users || []).join(", "))}" placeholder="E-Mails, mit Komma getrennt">
         <button class="btn small sec" data-sms="${s.id}" style="margin-top:10px">SumUp speichern</button></div>`;
@@ -1556,7 +1699,26 @@ function drawAdmin() {
     try { const r = await api("admin_site_sumup_set", { site: { id, merchant_code: document.querySelector(`[data-smc="${id}"]`).value, users: document.querySelector(`[data-smu="${id}"]`).value } }, { admin: true });
       alertSheet(r.key_present ? "Gespeichert. Der SumUp-Schlüssel ist hinterlegt." : "Gespeichert. Der SumUp-Schlüssel fehlt noch in den Projekt-Secrets (SUMUP_API_KEY)."); renderAdmin(); } catch (x) { alertSheet(x.message); }
   });
+  const val = id => document.getElementById(id).value, run = async (f, msg) => { try { await f(); if (msg) alertSheet(msg); renderAdmin(); } catch (x) { alertSheet(x.message); } };
+  const rel = (id, live_from, msg) => run(() => api("admin_site_release", { site: { id, live_from, reminder_email: val("le-" + id) } }, { admin: true }), msg);
+  on("[data-rel]", "click", e => { const id = e.currentTarget.dataset.rel, d = val("lf-" + id); d ? rel(id, d, "Gespeichert.") : alertSheet("Bitte zuerst das Datum wählen, ab dem das Team damit arbeitet."); });
+  on("[data-unrel]", "click", e => rel(e.currentTarget.dataset.unrel, null, "Zurückgenommen. Es gehen keine Erinnerungen mehr raus."));
+  on("[data-rtest]", "click", async e => { const b = e.currentTarget, id = b.dataset.rtest; b.disabled = true; try { await api("admin_reminder_test", { site: { id, reminder_email: val("le-" + id) } }, { admin: true }); alertSheet(`Testmail ist unterwegs an ${val("le-" + id)}.`); } catch (x) { alertSheet(x.message); } b.disabled = false; });
+  on("[data-cadd]", "click", e => { const id = e.currentTarget.dataset.cadd; run(() => api("admin_closure_add", { closure: { site_id: id, from_date: val("cf-" + id), to_date: val("ct-" + id), reason: val("cr-" + id) } }, { admin: true })); });
+  on("[data-cdel]", "click", e => { const id = e.currentTarget.dataset.cdel; run(() => api("admin_closure_delete", { id }, { admin: true })); });
+  const mon = document.getElementById("mon"); if (mon) mon.onclick = () => monthSheet();
   on("[data-cnt]", "click", e => showCount(e.currentTarget.dataset.cnt, true));
+  const lonly = document.getElementById("lonly"); if (lonly) lonly.onchange = () => { adm.onlyOpen = lonly.checked; drawAdmin(); };
+  on("[data-lev] input", "change", async e => {
+    const row = e.currentTarget.closest("[data-lev]"), [article_id, storage_area_id] = row.dataset.lev.split("|"), v = k => row.querySelector(`[data-l="${k}"]`).value, st = row.querySelector(".st");
+    const stock = { article_id, storage_area_id, min_qty: v("min"), target_qty: v("tgt") }, n = row.n = (row.n || 0) + 1; st.className = "st"; st.textContent = "speichert …";
+    try {
+      // Nacheinander senden, damit die zuletzt getippte Zahl gewinnt
+      await (row.q = (row.q || Promise.resolve()).catch(() => {}).then(() => api("admin_stock_levels", { stock: { levels: [stock] } }, { admin: true })));
+      const l = D.article_locations.find(x => x.article_id === article_id && x.storage_area_id === storage_area_id), num = x => x === "" ? null : Number(x);
+      l.min_qty = num(stock.min_qty); l.target_qty = num(stock.target_qty); if (n === row.n) st.textContent = "gespeichert ✓";
+    } catch (x) { if (n === row.n) { st.className = "st bad"; st.textContent = x.message; } }
+  });
   const nart = document.getElementById("nart"); if (nart) nart.onclick = () => articleSheet(null);
   on("[data-art]", "click", e => articleSheet(D.articles.find(a => a.id === e.currentTarget.dataset.art)));
   on("[data-addarea]", "click", async e => {
@@ -1580,15 +1742,38 @@ function drawAdmin() {
     try { await api("admin_site_hours_set", { site_id: sid, hours }, { admin: true }); alertSheet("Gespeichert."); renderAdmin(); } catch (x) { alertSheet(x.message); }
   });
 }
+// Semikolon und Dezimalkomma, damit das deutsche Excel die Datei direkt richtig öffnet
+function saveCsv(name, rows) {
+  const cell = v => { if (v === null || v === undefined) return ""; if (typeof v === "number" || /^-?\d+(\.\d+)?$/.test(v)) return String(Number(v)).replace(".", ","); const t = /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v); return `"${t.replace(/"/g, '""')}"`; };
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Ein Monat auf einer Seite: wer hat wann geöffnet und geschlossen, was blieb offen
+function monthSheet(month, site) {
+  const D = adm.data, months = [...new Set(D.runs.map(r => r.business_date.slice(0, 7)))].sort().reverse();
+  if (!months.length) return alertSheet("Noch keine Protokolle.");
+  month = month || months[0]; site = site || adm.site || D.sites.find(s => D.runs.some(r => r.site_id === s.id))?.id || D.sites[0].id;
+  const rs = D.runs.filter(r => r.site_id === site && r.business_date.startsWith(month)), old = new Set(rs.map(r => r.corrects_run_id)), cur = rs.filter(r => !old.has(r.id));
+  const title = new Date(month + "-15T12:00:00Z").toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const cell = (d, k) => cur.filter(r => r.business_date === d && r.kind === k).map(r => `${esc(r.signed_by_name)}, ${fmtTime(r.signed_at)}${r.not_done_count ? `<br><span style="color:var(--bad)">${r.not_done_count} offen geblieben</span>` : ""}${r.corrects_run_id ? "<br>korrigiert" : ""}`).join("<br>") || "–";
+  sheet(`${printHead()}<div class="noprint row" style="gap:8px;margin-bottom:14px"><select id="ms" aria-label="Standort">${D.sites.map(s => `<option value="${s.id}" ${s.id === site ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><select id="mm" aria-label="Monat">${months.map(m => `<option value="${m}" ${m === month ? "selected" : ""}>${new Date(m + "-15T12:00:00Z").toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</option>`).join("")}</select></div>
+    <h2>Checklisten ${title}</h2><p class="sub">${esc(D.sites.find(s => s.id === site).name)}</p>
+    ${cur.length ? `<table><thead><tr><th>Tag</th><th>Geöffnet</th><th>Geschlossen</th></tr></thead><tbody>${[...new Set(cur.map(r => r.business_date))].sort().map(d => `<tr><td>${fmtDate(d)}</td><td>${cell(d, "open")}</td><td>${cell(d, "close")}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">In diesem Monat gibt es hier keine Protokolle.</p>`}
+    <button class="btn" id="cl" style="margin-top:16px">Schließen</button>${cur.length ? printBtn : ""}`);
+  document.getElementById("cl").onclick = closeSheet; armPrint();
+  document.getElementById("ms").onchange = e => monthSheet(month, e.target.value);
+  document.getElementById("mm").onchange = e => monthSheet(e.target.value, site);
+}
 async function showCount(id, admin) {
   sheet(`<div class="spin">Lädt …</div>`);
   try {
     const { count: c, lines } = await api(admin ? "admin_inventory_detail" : "inventory_detail", { count_id: id }, { admin });
-    sheet(`<h2>Inventur ${esc(c.storage_area_name)}</h2><p class="sub">KW ${esc(c.iso_week.split("-W")[1])} · ${fmtDT(c.signed_at)} · unterschrieben von ${esc(c.signed_by_name)}</p>
+    sheet(`${printHead()}<h2>Inventur ${esc(c.storage_area_name)}</h2><p class="sub">KW ${esc(c.iso_week.split("-W")[1])} · ${fmtDT(c.signed_at)} · unterschrieben von ${esc(c.signed_by_name)}</p>
       <table><tr><th>Artikel</th><th>vorher</th><th>gezählt</th></tr>${lines.map(l => { const low = l.min_qty !== null && Number(l.counted_qty) < Number(l.min_qty); const ch = l.previous_qty !== null && Number(l.previous_qty) !== Number(l.counted_qty);
         return `<tr><td>${esc(l.article_name)} <span class="sub">${esc(l.unit)}</span>${l.comment ? `<div class="sub small">${esc(l.comment)}</div>` : ""}${l.opened ? `<div class="sub small">dazu eine angebrochen</div>` : ""}${l.expiry_date ? `<div class="sub small">Ablauf ${fmtExp(l.expiry_date)} ${expPill(l.expiry_date)}</div>` : ""}${l.photo ? `<div class="sub small">${l.photo_check === "abweichung" ? `<span class="pill warn">weicht ab</span> Auf dem Foto: ${esc([l.photo.ai_match === false && "anderer Artikel", l.photo.ai_qty !== null && `${l.photo.ai_qty} ${l.unit}`, l.photo.ai_expiry && `Ablauf ${fmtExp(l.photo.ai_expiry)}`].filter(Boolean).join(", "))}` : l.photo_check === "passt" ? `<span class="pill ok">Foto passt</span>` : "Foto nicht vollständig lesbar"}</div>${l.photo.url ? `<img class="shot" src="${esc(l.photo.url)}" alt="Foto ${esc(l.article_name)}" loading="lazy">` : ""}` : ""}</td><td>${l.previous_qty ?? "–"}</td><td style="${low ? "color:var(--bad);font-weight:600" : ch ? "font-weight:600" : ""}">${l.counted_qty}${low ? " ↓" : ""}</td></tr>`; }).join("")}</table>
-      <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>`);
-    document.getElementById("cl").onclick = closeSheet;
+      <button class="btn sec" id="cl" style="margin-top:14px">Schließen</button>${admin ? `${printBtn}<button class="btn sec" id="csv" style="margin-top:8px">Als Excel-Tabelle (CSV) laden</button>` : ""}`);
+    document.getElementById("cl").onclick = closeSheet; armPrint();
+    const cb = document.getElementById("csv"); if (cb) cb.onclick = () => saveCsv(`Inventur ${c.storage_area_name} ${c.business_date}.csv`, [["Artikel", "Einheit", "Vorher", "Gezählt", "Angebrochen", "Mindestbestand", "Frühestes Ablaufdatum", "Bemerkung"], ...lines.map(l => [l.article_name, l.unit, l.previous_qty, l.counted_qty, l.opened ? "ja" : "", l.min_qty, l.expiry_date ? fmtExp(l.expiry_date) : "", l.comment])]);
     on(".shot", "click", e => e.currentTarget.classList.toggle("big"), $sheet);
   } catch (e) { alertSheet(e.message); }
 }
