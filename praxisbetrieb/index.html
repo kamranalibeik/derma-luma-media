@@ -189,6 +189,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .inv .nm b{font-weight:600} .inv .nm small{display:block;color:var(--muted);font-size:14px}
 .inv .nm input{margin-top:8px;min-height:42px;font-size:16px}
 .inv{flex-wrap:wrap} .inv .nm{min-width:0;flex-basis:40%}
+.inv.hit{background:#F8EFEB;transition:background .3s}
+.cam{position:relative;margin:14px 0 8px;border-radius:14px;overflow:hidden;background:#1B1A1A;aspect-ratio:4/3}.cam[hidden]{display:none}.cam video{width:100%;height:100%;object-fit:cover;display:block}.cam i{position:absolute;inset:14% 10%;border:2px solid #fff;border-radius:14px;opacity:.85;pointer-events:none}.cam .btn{position:absolute;right:10px;bottom:10px}
 .proof{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .proof input[type=text]{width:112px;min-height:44px;flex:none;text-align:center} .proof .btn{width:auto;flex:none}
 .proof .res{flex-basis:100%;font-size:14px;color:var(--muted)} .proof .res button{border:0;background:none;padding:6px 0;margin-left:8px;font-weight:600;text-decoration:underline}
@@ -337,16 +339,16 @@ const PATHS = {
   inventur:'<path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="m3.5 7.5 8.5 4.5 8.5-4.5M12 12v9"/>', wissen:'<path d="M12 6.5C10 5 7 4.5 3.5 4.5v14C7 18.5 10 19 12 20.5c2-1.5 5-2 8.5-2v-14C17 4.5 14 5 12 6.5zM12 6.5v14"/>',
   admin:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>', x:'<path d="m7 7 10 10M17 7 7 17"/>',
   go:'<path d="m9 5 7 7-7 7"/>', back:'<path d="m15 5-7 7 7 7"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  camera:'<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.5"/>', reload:'<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/>', copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', del:'<path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"/>', gift:'<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7zm0 0c5 0 5-4 2.5-4S12 7 12 7z"/>',
+  scan:'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8.5v7M11 8.5v7M13.5 8.5v7M16 8.5v7"/>', camera:'<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.5"/>', reload:'<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/>', copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', del:'<path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"/>', gift:'<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7zm0 0c5 0 5-4 2.5-4S12 7 12 7z"/>',
 };
 const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
 
 function sheet(html) {
-  const neu = !$sheet.innerHTML; state.key = null;
+  const neu = !$sheet.innerHTML; state.key = null; stopCam();
   $sheet.innerHTML = `<div class="sheet-bg"><div class="sheet ${neu ? "neu" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
   $sheet.querySelector(".sheet-bg").addEventListener("click", e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); });
 }
-function closeSheet() { $sheet.innerHTML = ""; state.key = null; }
+function closeSheet() { $sheet.innerHTML = ""; state.key = null; stopCam(); }
 function on(sel, ev, fn, root = document) { root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn)); }
 
 // ======================= Navigation =======================
@@ -734,8 +736,9 @@ function drawInventory(ctx) {
       <button class="btn small ${p || carried(a) ? "sec" : ""}" data-shoot="${a.id}" ${ctx.busy[a.id] ? "disabled" : ""}>${ic("camera")}<span>${p ? "Neues Foto" : "Foto"}</span></button>${ctx.bad[a.id] ? `<span class="pill bad">z. B. 05/2027</span>` : ctx.exp[a.id] ? expPill(ctx.exp[a.id]) : ""}${res ? `<div class="res" aria-live="polite">${res}</div>` : ""}</div>`;
   };
   let html = header(S.area.name, S.last ? `Letzte Zählung ${fmtDT(S.last.signed_at)} · ${S.last.signed_by_name}` : "Erste Zählung", true);
-  if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt (Verwaltung → Artikel).</div>`;
+  if (!S.articles.length) html += `<div class="note">Für diesen Lagerort sind noch keine Artikel angelegt. Scanne oder fotografiere das erste Produkt.</div>`;
   else if (spill) html += `<div class="note">Hier liegt der Vorrat für ${esc((state.inv?.areas || []).find(x => x.id === S.area.id)?.overflow_of || "das Lager")}. Zähle nur, was wirklich da ist.</div><button class="btn sec" id="iadd">Artikel hinzufügen</button>`;
+  html += `<button class="btn sec" id="iscan" style="margin-bottom:10px">${ic("scan")}<span>Produkt scannen oder neu anlegen</span></button>`;
   if (S.articles.length && !(spill && shown.length < 8)) html += `<div class="search">${ic("search")}<input type="search" id="isearch" aria-label="Artikel suchen" placeholder="Artikel suchen" value="${esc(ctx.search || "")}"></div>`;
   if (S.articles.some(a => a.proof)) html += `<p class="sub">Wo ein Foto verlangt wird: Trage das früheste Ablaufdatum ein und fotografiere alle Packungen, das Datum gut lesbar. Keine Patienten oder Unterlagen im Bild.</p><input type="file" id="cam" accept="image/*" capture="environment" hidden>`;
   let cat = null;
@@ -751,13 +754,16 @@ function drawInventory(ctx) {
       <div class="qty"><button data-dec="${a.id}" aria-label="weniger">−</button><input type="number" inputmode="decimal" min="0" data-q="${a.id}" value="${q === null || q === undefined ? "" : q}"><button data-inc="${a.id}" aria-label="mehr">+</button></div>${proofRow(a)}</div>`;
   }
   if (cat !== null) html += `</div></section>`;
+  html += `<div class="empty" id="inone" hidden><b>Nichts gefunden</b><button class="btn sec" id="inew">Neu anlegen</button></div>`;
   html += `<div class="bottombar"><div class="in"><button class="btn ${missing ? "sec" : ""}" id="inv-sign" ${!S.articles.length || busy && !missing ? "disabled" : ""}>${missing ? `Noch ${missing} ${onlyQty ? missing === 1 ? "Menge" : "Mengen" : "Artikel"} offen, zum nächsten` : busy ? "Foto wird geprüft …" : spill && !shown.length ? "Nichts hier, mit PIN bestätigen" : "Mit PIN unterschreiben"}</button></div></div>`;
   $app.innerHTML = html; document.body.classList.add("focus");
   document.getElementById("back").onclick = () => { save(); ctx.live = null; go("inventur"); };
-  const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); };
+  const filter = () => { const w = (ctx.search || "").trim().toLowerCase(); document.querySelectorAll(".inv").forEach(x => { x.hidden = !!w && !x.dataset.n.includes(w); }); document.querySelectorAll("#app section").forEach(x => { x.hidden = !x.querySelector(".inv:not([hidden])"); }); document.getElementById("inone").hidden = !w || !!document.querySelector(".inv:not([hidden])"); };
   const is = document.getElementById("isearch"); if (is) is.oninput = () => { ctx.search = is.value; filter(); }; filter();
   const redraw = () => { save(); const y = scrollY, d = document.activeElement?.dataset || {}, k = ["q", "exp", "com"].find(x => d[x]); drawInventory(ctx); scrollTo(0, y); if (k) { const el = document.querySelector(`[data-${k}="${d[k]}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } } };
   ctx.live = redraw;
+  document.getElementById("iscan").onclick = () => { save(); scanSheet(ctx); };
+  document.getElementById("inew").onclick = () => newArticle(ctx, { name: (ctx.search || "").trim() });
   const add = document.getElementById("iadd"); if (add) add.onclick = () => {
     sheet(`<h2>Artikel hinzufügen</h2><input type="search" id="as2" aria-label="Artikel suchen" placeholder="Artikel suchen" style="margin-top:12px"><div class="list" style="margin-top:12px">${rest.map(a => `<button class="rowbtn" data-put="${a.id}" data-n="${esc((a.name + " " + a.category).toLowerCase())}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.category)}</span></span></button>`).join("")}</div><button class="btn sec" id="cl" style="margin-top:12px">Schließen</button>`);
     document.getElementById("cl").onclick = closeSheet;
@@ -806,6 +812,198 @@ function drawInventory(ctx) {
         doneSheet(`${esc(r.signed_by)} · ${fmtTime(r.signed_at)} Uhr${r.below_min_count ? ` · ${r.below_min_count} Artikel unter Mindestbestand – bitte nachbestellen.` : ""}`, "inventur");
       } });
   };
+}
+
+// ======================= Produkt scannen oder per Foto anlegen =======================
+const FORMATS = ["DataMatrix", "EAN13", "EAN8", "UPCA", "ITF14", "Code128", "Code39"];
+const CATS = ["Medikamente", "Produkte (Behandlung)", "Microneedling", "Kosmetik", "Infusionen", "Verbrauchsmaterial", "Hygiene/Desinfektion", "Büro", "Reinigung", "Getränke/Küche"];
+const UNITS = ["Stück", "Packung", "Flasche", "Durchstechflasche", "Spritze", "Ampulle", "Tube", "Rolle", "Karton"];
+let zx = null;
+// Der Leser (1 MB) wird erst beim ersten Scan geladen und läuft nur auf dem Gerät
+function reader() {
+  return zx ||= new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "scan/zxing-reader.js"; s.onload = res; s.onerror = () => rej(new Error("Der Scanner konnte nicht geladen werden.")); document.head.append(s);
+  }).then(async () => { await ZXingWASM.prepareZXingModule({ overrides: { locateFile: () => new URL("scan/zxing_reader.wasm", location.href).href }, fireImmediately: true }); return img => ZXingWASM.readBarcodes(img, { formats: FORMATS, textMode: "Plain", tryHarder: true, maxNumberOfSymbols: 8 }); })
+    .catch(e => { zx = null; throw e; });
+}
+const gtin = d => { const g = d.padStart(14, "0"); return /^\d{14}$/.test(g) && !/^0+$/.test(g) && (10 - [...g.slice(0, 13)].reduce((s, c, i) => s + c * (i % 2 ? 1 : 3), 0) % 10) % 10 === +g[13] ? g : null; };
+const pzn = d => /^\d{8}$/.test(d) && d !== "00000000" && [...d.slice(0, 7)].reduce((s, c, i) => s + c * (i + 1), 0) % 11 === +d[7] ? `PZN:${d}` : null;
+const yymmdd = t => { const m = /^(\d\d)(\d\d)(\d\d)$/.exec(t || ""); return m ? parseExp(m[3] === "00" ? `${m[2]}/20${m[1]}` : `${m[3]}.${m[2]}.20${m[1]}`) : null; };
+// Deutsche Arzneimittel tragen die PZN auch in der GTIN (04150…)
+const fromGtin = d => { const g = gtin(d); return g && (g.startsWith("04150") && pzn(g.slice(5, 13)) || `GTIN:${g}`); };
+// Aus einem Barcode nur Produktcode und Ablaufdatum lesen. Charge und Seriennummer bleiben außen vor.
+function readCode({ text, format, contentType }) {
+  const t = text.trim();
+  if (contentType === "ISO15434" || t.startsWith("[)>")) {
+    const f = t.split(/[\x1d\x1e]/), n = f.find(x => x.startsWith("9N"))?.slice(2), g = f.find(x => x.startsWith("8P"))?.slice(2);
+    return { code: n ? n.startsWith("11") && pzn(n.slice(2, 10)) || (/^[0-9A-Z]{4,24}$/.test(n) ? `PPN:${n}` : null) : g ? fromGtin(g) : null, expiry: yymmdd(f.find(x => /^D\d{6}$/.test(x))?.slice(1)) };
+  }
+  if (contentType === "GS1") {
+    const out = { code: null, expiry: null }; let s = t.replace(/^\x1d/, "");
+    while (s.length > 2) {
+      const ai = s.slice(0, 2), fix = { "00": 18, "01": 14, "02": 14, 11: 6, 12: 6, 13: 6, 15: 6, 16: 6, 17: 6, 20: 2 }[ai];
+      const v = fix ? s.slice(2, 2 + fix) : s.slice(2).split("\x1d")[0];
+      if (ai === "01") out.code = fromGtin(v);
+      if (ai === "17") out.expiry = yymmdd(v);
+      s = s.slice(2 + v.length).replace(/^\x1d/, "");
+    }
+    return out;
+  }
+  if (/^(EAN|UPC|ITF)/.test(format)) return { code: /^\d+$/.test(t) ? fromGtin(t) : null, expiry: null };
+  if (format === "PZN" || /^(Code39|Code128)/.test(format) && /^-\d{7,8}$/.test(t)) return { code: pzn(t.replace("-", "").padStart(8, "0")), expiry: null };
+  return { code: null, expiry: null };
+}
+const codeText = c => c.replace(/^GTIN:0*/, "EAN ").replace(/^(PZN|PPN):/, "$1 ");
+
+function stopCam() { if (state.cam) { state.cam(); state.cam = null; } }
+function jumpTo(ctx, id, expiry) {
+  const a = ctx.S.articles.find(x => x.id === id); if (!a) return;
+  closeSheet(); ctx.search = "";
+  if (ctx.S.area.overflow && [null, undefined, ""].includes(ctx.qty[id])) ctx.qty[id] = 1; // im Keller sonst ausgeblendet
+  // Gezählt wird die früheste Packung, ein späteres Datum ersetzt deshalb nichts
+  if (expiry && (!ctx.exp[id] || expiry < ctx.exp[id])) { ctx.exp[id] = expiry; ctx.bad[id] = undefined; }
+  if (!ctx.live) return; ctx.live();
+  const row = document.querySelector(`[data-row="${id}"]`); if (!row) return;
+  row.classList.add("hit"); row.scrollIntoView({ block: "center" });
+  const q = row.querySelector("[data-q]"); q.focus({ preventScroll: true }); q.select();
+}
+// Alle Produkte, die dieses Gerät kennt: dieser Lagerort zuerst, dann die übrigen
+const knownArticles = ctx => { const m = new Map(ctx.S.articles.map(a => [a.id, a])); (state.sheets || []).filter(Boolean).forEach(s => s.articles.forEach(a => m.has(a.id) || m.set(a.id, a))); return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); };
+async function addAndJump(ctx, article, expiry, btn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "Wird gespeichert …"; $sheet.querySelector("#serr")?.remove();
+  try {
+    const r = await api("inventory_article_add", { article: { area_id: ctx.S.area.id, ...article } });
+    ctx.S = await api("inventory_sheet", { area_id: ctx.S.area.id });
+    for (const a of ctx.S.articles) if (!(a.id in ctx.qty)) { ctx.qty[a.id] = a.previous_qty; ctx.exp[a.id] = a.previous_expiry; }
+    jumpTo(ctx, r.article_id, expiry);
+  } catch (e) { if (!btn.isConnected) return; btn.disabled = false; btn.textContent = label; btn.insertAdjacentHTML("beforebegin", `<div class="err" id="serr" role="alert">${esc(e.message)}</div>`); }
+}
+
+function scanSheet(ctx) {
+  const seen = { code: null, expiry: null, last: null };
+  sheet(`<h2>Produkt scannen</h2><p class="sub" style="margin-top:6px">Halte den Barcode oder das kleine Quadrat auf der Packung in den Rahmen, mit etwa 15 cm Abstand.</p>
+    <div class="cam"><video playsinline muted autoplay></video><i></i></div><p class="sub center" id="sst" role="status">Kamera startet …</p>
+    <button class="btn" id="sph">${ic("camera")}<span>Stattdessen Produkt fotografieren</span></button><button class="btn sec" id="sma" style="margin-top:8px">Von Hand anlegen</button><button class="btn sec" id="cl" style="margin-top:8px">Schließen</button>`);
+  const v = $sheet.querySelector("video"), st = $sheet.querySelector("#sst");
+  document.getElementById("cl").onclick = closeSheet;
+  document.getElementById("sph").onclick = () => shootProduct(ctx, {});
+  document.getElementById("sma").onclick = () => newArticle(ctx, {});
+  let live = true, stream = null;
+  state.cam = () => { live = false; stream?.getTracks().forEach(t => t.stop()); };
+  (async () => {
+    let read;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("none");
+      [stream, read] = await Promise.all([navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(s => { if (!live) s.getTracks().forEach(t => t.stop()); return stream = s; }), reader()]);
+      if (!live) return;
+      v.srcObject = stream; await v.play();
+    } catch (e) {
+      if (!live) return; stopCam(); $sheet.querySelector(".cam").hidden = true;
+      st.textContent = e.name === "NotAllowedError" ? "Die Kamera ist für diese Seite nicht freigegeben. Du kannst das Produkt trotzdem fotografieren." : "Der Live-Scan geht auf diesem Gerät nicht. Fotografiere das Produkt stattdessen."; return;
+    }
+    st.textContent = "Suche Barcode …";
+    const track = stream.getVideoTracks()[0];
+    if (track.getCapabilities?.().torch) { const b = document.createElement("button"); let onn = false; b.className = "btn small sec"; b.textContent = "Licht"; b.onclick = () => track.applyConstraints({ advanced: [{ torch: onn = !onn }] }).catch(() => b.remove()); $sheet.querySelector(".cam").append(b); }
+    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+    while (live) {
+      if (v.videoWidth) {
+        // Nur den sichtbaren Rahmen lesen, in voller Auflösung: kleine Codes brauchen jedes Pixel
+        const side = Math.min(v.videoWidth, v.videoHeight), w = Math.min(v.videoWidth, side * 1.34), h = side * .9;
+        c.width = w; c.height = h; g.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, w, h);
+        const hits = (await read(g.getImageData(0, 0, c.width, c.height)).catch(() => [])).filter(x => x.isValid);
+        if (!live) return;
+        for (const x of hits) {
+          const p = readCode(x); if (p.expiry) seen.expiry = p.expiry;
+          // Strichcodes zweimal gleich lesen, das Quadrat hat eine eigene Fehlerkorrektur
+          if (p.code && (x.format === "DataMatrix" || seen.last === p.code)) seen.code = p.code; else if (p.code) seen.last = p.code;
+        }
+        if (seen.code) { const { code, expiry } = seen; stopCam(); return resolveCode(ctx, code, expiry); }
+        if (hits.length && !seen.last) st.textContent = seen.expiry ? `Ablaufdatum ${fmtExp(seen.expiry)} gelesen. Jetzt noch den Produktcode scannen.` : "Das ist kein Produktcode, vielleicht die Chargennummer. Probiere den anderen Code auf der Packung.";
+      }
+      await new Promise(r => setTimeout(r, 120));
+    }
+  })();
+}
+// Code → vorhandener Artikel, woanders gezählter Artikel oder neu
+async function resolveCode(ctx, code, expiry, image) {
+  const here = ctx.S.articles.find(a => a.codes?.includes(code)); if (here) return jumpTo(ctx, here.id, expiry);
+  sheet(`<div class="spin">Barcode wird nachgeschlagen …</div>`);
+  const mark = $sheet.firstChild; let r;
+  try { r = await api("inventory_code", { scan: { code } }); }
+  catch (e) { if (mark.isConnected) { sheet(`<h2>Das hat nicht geklappt</h2><p class="sub">${esc(e.message)}</p><button class="btn" id="ag" style="margin-top:14px">Erneut versuchen</button><button class="btn sec" id="cl" style="margin-top:8px">Schließen</button>`); document.getElementById("ag").onclick = () => resolveCode(ctx, code, expiry, image); document.getElementById("cl").onclick = closeSheet; } return; }
+  if (!mark.isConnected) return;
+  if (r.article) return elsewhere(ctx, r.article, code, expiry);
+  if (image) return recognizeProduct(ctx, image, code, expiry);
+  sheet(`<h2>Noch nicht in der Liste</h2><p class="sub" style="margin-top:6px">${esc(codeText(code))}${expiry ? `, Ablauf ${fmtExp(expiry)}` : ""}. Fotografiere die Vorderseite der Packung, dann füllt die App Name und Größe für dich aus.</p>
+    <button class="btn" id="sph" style="margin-top:14px">${ic("camera")}<span>Produkt fotografieren</span></button><button class="btn sec" id="sex" style="margin-top:8px">Gehört zu einem vorhandenen Artikel</button><button class="btn sec" id="sma" style="margin-top:8px">Von Hand anlegen</button><button class="btn sec" id="cl" style="margin-top:8px">Weiter scannen</button>`);
+  document.getElementById("sph").onclick = () => shootProduct(ctx, { code, expiry });
+  document.getElementById("sex").onclick = () => pickArticle(ctx, code, expiry);
+  document.getElementById("sma").onclick = () => newArticle(ctx, { code, expiry });
+  document.getElementById("cl").onclick = () => scanSheet(ctx);
+}
+function elsewhere(ctx, a, code, expiry) {
+  if (ctx.S.articles.some(x => x.id === a.id)) return code ? askSame(ctx, a, code, expiry) : jumpTo(ctx, a.id, expiry);
+  sheet(`<h2>${esc(a.name)}</h2><p class="sub" style="margin-top:6px">${!a.active ? "Dieser Artikel ist deaktiviert. Die Verwaltung kann ihn wieder einschalten." : a.places.length ? `Wird bisher in ${esc(a.places.join(" und "))} gezählt, nicht in ${esc(ctx.S.area.name)}.` : `Ist angelegt, wird an diesem Standort aber noch nicht gezählt.`}</p>
+    ${a.active ? `<button class="btn" id="hier" style="margin-top:14px">Hier auch zählen</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Weiter scannen</button>`);
+  document.getElementById("cl").onclick = () => scanSheet(ctx);
+  const h = document.getElementById("hier"); if (h) h.onclick = () => addAndJump(ctx, { article_id: a.id, code }, expiry, h);
+}
+function askSame(ctx, a, code, expiry, form) {
+  sheet(`<h2>Ist es dieser Artikel?</h2><p style="margin-top:10px"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.unit)}${a.places?.length ? `, ${esc(a.places.join(" und "))}` : ""}</span></p><p class="sub">Achte auf Stärke und Größe.</p>
+    <button class="btn" id="ja" style="margin-top:14px">Ja, diesen zählen</button><button class="btn sec" id="nein" style="margin-top:8px">Nein, neu anlegen</button>`);
+  const j = document.getElementById("ja");
+  j.onclick = () => code || !ctx.S.articles.some(x => x.id === a.id) ? addAndJump(ctx, { article_id: a.id, code }, expiry, j) : jumpTo(ctx, a.id, expiry);
+  document.getElementById("nein").onclick = () => newArticle(ctx, form || { code, expiry });
+}
+function pickArticle(ctx, code, expiry) {
+  const all = knownArticles(ctx);
+  sheet(`<h2>Zu welchem Artikel gehört der Code?</h2><p class="sub">Beim nächsten Scan erkennt die App ihn dann sofort.</p><input type="search" id="as2" aria-label="Artikel suchen" placeholder="Artikel suchen" style="margin-top:12px"><div class="list" style="margin-top:12px">${all.map(a => `<button class="rowbtn" data-put="${a.id}" data-n="${esc((a.name + " " + a.category).toLowerCase())}"><span class="grow"><b>${esc(a.name)}</b><br><span class="sub">${esc(a.unit)}, ${esc(a.category)}</span></span></button>`).join("")}</div><button class="btn sec" id="cl" style="margin-top:12px">Zurück</button>`);
+  document.getElementById("cl").onclick = () => resolveCode(ctx, code, expiry);
+  document.getElementById("as2").oninput = e => { const w = e.target.value.trim().toLowerCase(); $sheet.querySelectorAll("[data-put]").forEach(x => { x.hidden = !x.dataset.n.includes(w); }); };
+  on("[data-put]", "click", e => askSame(ctx, all.find(a => a.id === e.currentTarget.dataset.put), code, expiry), $sheet);
+}
+function shootProduct(ctx, { code, expiry }) {
+  const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.setAttribute("capture", "environment"); f.id = "pcam"; f.hidden = true;
+  // Zwei Kameras gleichzeitig kann das iPhone nicht: Live-Bild vor der Aufnahme beenden
+  if (state.cam) { stopCam(); const c = $sheet.querySelector(".cam"); if (c) { c.hidden = true; $sheet.querySelector("#sst").textContent = ""; } }
+  document.getElementById("pcam")?.remove(); document.body.append(f);
+  f.onchange = async () => {
+    const file = f.files[0]; f.remove(); if (!file) return;
+    sheet(`<div class="spin">Produkt wird erkannt …</div>`); const mark = $sheet.firstChild;
+    let image;
+    try { image = await shrink(file); } catch (e) { if (mark.isConnected) alertSheet(e.message); return; }
+    // Steht der Barcode mit auf dem Foto, wird er gleich mitgelesen
+    if (!code) {
+      const found = await reader().then(r => r(file)).then(x => x.filter(y => y.isValid).map(readCode)).catch(() => []), codes = [...new Set(found.map(p => p.code).filter(Boolean))];
+      expiry ||= found.map(p => p.expiry).filter(Boolean).sort()[0]; if (codes.length === 1) code = codes[0]; // mehrere Produkte im Bild: nicht raten
+      if (!mark.isConnected) return;
+      if (code) return resolveCode(ctx, code, expiry, image);
+    }
+    recognizeProduct(ctx, image, code, expiry);
+  };
+  f.click();
+}
+async function recognizeProduct(ctx, image, code, expiry) {
+  sheet(`<div class="spin">Produkt wird erkannt …</div>`); const mark = $sheet.firstChild; let r, err = "";
+  try { r = await api("inventory_recognize", { photo: { image } }); } catch (e) { r = {}; err = e.message; }
+  if (!mark.isConnected) return;
+  const form = { ...r, code, expiry: expiry || r.expiry, hint: err || (r.read ? "Aus dem Foto gelesen. Bitte kurz prüfen." : "Das Foto war nicht lesbar. Bitte trage den Namen selbst ein.") };
+  if (r.existing) return askSame(ctx, r.existing, code, form.expiry, form);
+  newArticle(ctx, form);
+}
+function newArticle(ctx, f) {
+  const opts = (list, v, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...list, ...(v ? [v] : [])])].map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
+  sheet(`<h2>Neuer Artikel</h2>${f.hint ? `<p class="sub" style="margin-top:6px">${esc(f.hint)}</p>` : ""}
+    <label class="f" for="nn">Name mit Stärke oder Größe</label><input type="text" id="nn" maxlength="120" value="${esc(f.name || "")}" placeholder="z. B. Einmalhandschuhe Nitril M">
+    <label class="f" for="nc">Kategorie</label><select id="nc">${opts([...CATS, ...ctx.S.articles.map(a => a.category)], f.category, "Bitte wählen")}</select>
+    <label class="f" for="nu">Gezählt wird in</label><select id="nu">${opts([...UNITS, ...ctx.S.articles.map(a => a.unit)], f.unit || "Stück")}</select>
+    <label class="f" for="np2">Packungsgröße (optional)</label><input type="text" id="np2" maxlength="60" value="${esc(f.pack_size || "")}" placeholder="z. B. 100 Stück">
+    ${f.code || f.expiry ? `<p class="sub">${[f.code && `Barcode ${esc(codeText(f.code))} wird gemerkt`, f.expiry && `Ablauf ${fmtExp(f.expiry)}`].filter(Boolean).join(", ")}.</p>` : ""}
+    <button class="btn" id="nok" style="margin-top:14px">Anlegen und zählen</button><button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+  document.getElementById("cl").onclick = closeSheet;
+  const b = document.getElementById("nok");
+  b.onclick = () => { const n = document.getElementById("nn"), c = document.getElementById("nc"); if (n.value.trim().length < 2) return n.focus(); if (!c.value) return c.focus();
+    addAndJump(ctx, { name: n.value, category: c.value, unit: document.getElementById("nu").value, pack_size: document.getElementById("np2").value, code: f.code }, f.expiry, b); };
 }
 
 // ======================= Zahlungen (Beträge aus SumUp, Termine aus Clinicminds) =======================
@@ -1238,6 +1436,8 @@ function attention(D) {
   const nopin = D.staff.filter(p => p.active && !p.has_pin);
   if (nopin.length) add(false, `${nopin.length} Person(en) ohne PIN`, nopin.map(p => p.name).join(", "), "personen");
   for (const l of D.expiring || []) add(expDays(l.expiry_date) < 0, `${l.article_name} ${expDays(l.expiry_date) < 0 ? "ist abgelaufen" : "läuft bald ab"}`, `${name(l.site_id)}, ${l.area}, früheste Packung ${fmtExp(l.expiry_date)}`, "inventuren", `data-cnt="${l.count_id}"`);
+  const fresh = D.articles.filter(a => a.needs_review && a.active);
+  if (fresh.length) add(false, `${fresh.length} ${fresh.length === 1 ? "neuer Artikel" : "neue Artikel"} prüfen`, fresh.slice(0, 3).map(a => a.name).join(", ") + (fresh.length > 3 ? " …" : ""), "artikel");
   if (!D.articles.length) add(false, "Noch keine Artikel für die Inventur", "Artikel anlegen und Lagerorten zuordnen", "artikel");
   return out.sort((a, b) => b.bad - a.bad);
 }
@@ -1296,8 +1496,8 @@ function drawAdmin() {
   if (adm.view === "artikel") {
     const areaName = id => { const a = D.areas.find(x => x.id === id); return a ? siteName(a.site_id) + " – " + a.name : "?"; };
     html += `<button class="btn" id="nart">Artikel anlegen</button><div>`;
-    let cat = null;
-    for (const a of D.articles) {
+    let cat = null; const isNew = a => a.needs_review && a.active;
+    for (const a of [...D.articles.filter(isNew).map(a => ({ ...a, category: "Neu, bitte prüfen" })), ...D.articles.filter(a => !isNew(a))]) {
       if (a.category !== cat) { html += cat === null ? "" : `</div>`; cat = a.category; html += `<div class="block">${esc(cat)}</div><div class="list">`; }
       const locs = D.article_locations.filter(l => l.article_id === a.id);
       html += `<button class="rowbtn" data-art="${a.id}"><span style="flex:1"><b>${esc(a.name)}</b> <span class="sub">(${esc(a.unit)})</span><br><span class="sub">${locs.map(l => esc(areaName(l.storage_area_id)) + (l.place ? `, ${esc(l.place)}` : "") + (l.min_qty !== null ? ` · min. ${l.min_qty}` : "")).join(" | ") || "keinem Lagerort zugeordnet"}${a.active ? "" : " · deaktiviert"}</span></span>${ic("go", "go")}</button>`;
@@ -1391,7 +1591,8 @@ function articleSheet(a) {
   const D = adm.data, mine = a ? D.article_locations.filter(l => l.article_id === a.id) : [];
   const cats = [...new Set(["Produkte (Behandlung)", "Medikamente", "Verbrauchsmaterial", "Hygiene/Desinfektion", "Büro", "Reinigung", "Getränke/Küche", ...D.articles.map(x => x.category)])];
   const siteName = id => D.sites.find(s => s.id === id)?.name || "";
-  sheet(`<h2>${a ? "Artikel bearbeiten" : "Artikel anlegen"}</h2>
+  const codes = a ? (D.article_codes || []).filter(c => c.article_id === a.id).map(c => c.code) : [];
+  sheet(`<h2>${a ? "Artikel bearbeiten" : "Artikel anlegen"}</h2>${a?.needs_review ? `<div class="note">Beim Zählen angelegt am ${fmtDT(a.created_at)}. Mit „Speichern“ ist der Artikel geprüft. War es ein Doppel, nimm den Haken bei „aktiv“ weg.</div>` : ""}
     <label class="f">Name</label><input type="text" id="an" value="${esc(a?.name || "")}" placeholder="z. B. Einmalhandschuhe Nitril M">
     <label class="f">Kategorie</label><input type="text" id="ac" list="cats" value="${esc(a?.category || "Verbrauchsmaterial")}"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
     <div class="row"><div style="flex:1"><label class="f">Zähleinheit</label><input type="text" id="au" value="${esc(a?.unit || "Stück")}" placeholder="Stück, Packung, Karton"></div>
@@ -1402,6 +1603,7 @@ function articleSheet(a) {
       return `<tr><td><label class="row"><input type="checkbox" data-la="${ar.id}" ${l ? "checked" : ""}> ${esc(siteName(ar.site_id))} – ${esc(ar.name)}</label><input type="text" data-lpl="${ar.id}" list="places" placeholder="Platz (optional)" value="${esc(l?.place || "")}" style="min-height:42px;margin-top:4px"></td><td><input type="number" inputmode="decimal" data-lmin="${ar.id}" placeholder="Min." value="${l?.min_qty ?? ""}" style="width:80px"></td><td><input type="number" inputmode="decimal" data-ltgt="${ar.id}" placeholder="Soll" value="${l?.target_qty ?? ""}" style="width:80px"></td></tr>`; }).join("")}</table><datalist id="places">${[...new Set(D.article_locations.map(l => l.place).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
     ${D.areas.some(x => x.active && x.overflow_of) ? `<p class="sub">Vorratslager wie der Keller stehen hier nicht. Dort lassen sich alle Artikel ihres Hauptorts zählen.</p>` : ""}
     <label class="row" style="margin-top:10px"><input type="checkbox" id="apr" ${a?.proof ? "checked" : ""}> Ablaufdatum und Foto beim Zählen</label>
+    ${codes.length ? `<label class="f">Barcodes (Haken weg = Zuordnung löschen)</label>${codes.map(c => `<label class="row"><input type="checkbox" data-code="${esc(c)}" checked> ${esc(codeText(c))}</label>`).join("")}` : ""}
     ${a ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="aa" ${a.active ? "checked" : ""}> aktiv</label>` : ""}
     <button class="btn" id="asv" style="margin-top:14px">Speichern</button>${a ? "" : `<button class="btn sec" id="asn" style="margin-top:8px">Speichern und nächsten anlegen</button>`}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
   document.getElementById("cl").onclick = closeSheet;
@@ -1412,7 +1614,7 @@ function articleSheet(a) {
     try {
       await api("admin_article_upsert", { article: { id: a?.id, name: document.getElementById("an").value, category: document.getElementById("ac").value,
         unit: document.getElementById("au").value, pack_size: document.getElementById("ap").value, supplier: document.getElementById("as").value,
-        active: a ? document.getElementById("aa").checked : true, proof: document.getElementById("apr").checked, locations } }, { admin: true });
+        active: a ? document.getElementById("aa").checked : true, proof: document.getElementById("apr").checked, remove_codes: [...$sheet.querySelectorAll("[data-code]")].filter(x => !x.checked).map(x => x.dataset.code), locations } }, { admin: true });
       adm.data = await api("admin_overview", {}, { admin: true });
       if (next) { const cat = document.getElementById("ac").value; articleSheet(null); document.getElementById("ac").value = cat; locations.forEach(l => { const c = $sheet.querySelector(`[data-la="${l.storage_area_id}"]`); if (c) c.checked = true; }); document.getElementById("an").focus(); }
       else { closeSheet(); drawAdmin(); }
