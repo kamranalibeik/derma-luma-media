@@ -1357,13 +1357,15 @@ async function paySheet(c) {
         <label class="f">Art</label><div class="chips" style="margin:0">${Object.entries(PKIND).map(([k, n]) => `<button data-kd="${i}:${k}" class="${l.kind === k ? "on" : ""}" aria-pressed="${l.kind === k}">${n}</button>`).join("")}</div>
         ${picker(l, i)}<div data-chk="${i}" style="margin-top:8px"></div>
         ${c.lines.length > 1 ? `<div class="row"><div style="flex:1"><label class="f">Anteil in Euro</label><input type="text" inputmode="decimal" data-f="${i}:amount" value="${esc(l.amount)}"></div><button class="link" data-del="${i}" style="margin-top:30px">Entfernen</button></div>` : ""}</div>`).join("")}
-      ${c.prev && c.prev.source !== "ohne" && D.appointments.some(a => a.key === c.prev.lines[0].appointment_key) ? `<button class="btn sec" id="pmore" style="margin-top:12px">Weitere Zahlung zu diesem Termin</button>` : ""}
+      ${c.prev && c.prev.source !== "ohne" && D.appointments.some(a => a.key === c.prev.lines[0].appointment_key) ? `<button class="btn sec" id="pmore" style="margin-top:12px">Weitere Zahlung zu diesem Termin</button>` : ""}${c.prev && !man && c.amount > 0 ? `<button class="btn sec" id="prec" style="margin-top:8px">Beleg per E-Mail senden</button>` : ""}
       <button class="link" id="padd" style="margin-top:12px">Betrag aufteilen (weitere Person oder Leistung)</button>
       <div class="note" id="prest" style="margin-top:10px" hidden></div>
       <div id="pwhy"></div>
       ${c.prev ? `<label class="f">Warum änderst du das? (Pflicht)</label><input type="text" id="pr" value="${esc(c.reason || "")}">` : ""}
       ${err ? `<div class="err">${esc(err)}</div>` : ""}
-      <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+      <button class="btn" id="psave" style="margin-top:14px">Speichern</button>${!c.prev && !man && c.amount > 0 ? `<button class="btn sec" id="psrec" style="margin-top:8px">Speichern und Beleg per E-Mail</button>` : ""}${c.prev ? `<button class="btn sec" id="pvoid" style="margin-top:8px">Eintrag aufheben</button>` : ""}<button class="btn sec" id="cl" style="margin-top:8px">Abbrechen</button>`);
+    const prc = document.getElementById("prec"); if (prc) prc.onclick = () => receiptSheet(c.prev.id);
+    const psr = document.getElementById("psrec"); if (psr) psr.onclick = () => save(false, true);
     const pmo = document.getElementById("pmore"); if (pmo) pmo.onclick = () => visitSheet(D.appointments.find(a => a.key === c.prev.lines[0].appointment_key), null, true);
     if (err) $sheet.querySelector(".err").scrollIntoView({ block: "center" }); else $sheet.querySelector(".sheet").scrollTop = y;
     // Nur den Hinweis ändern, nicht neu zeichnen – sonst geht der Tipp auf „Speichern“ verloren.
@@ -1417,7 +1419,7 @@ async function paySheet(c) {
     document.getElementById("psave").onclick = () => save(false);
     const pv = document.getElementById("pvoid"); if (pv) pv.onclick = () => save(true);
   };
-  const save = async voided => {
+  const save = async (voided, receipt) => {
     if (c.prev && (c.reason || "").trim().length < 3) return draw("Bitte kurz begründen, warum du das änderst.");
     if (man && !voided && !(toCents(c.amount) > 0)) return draw("Bitte einen Betrag eintragen.");
     if (man && !voided && due() <= 0) return draw("Das Trinkgeld ist höher als der Betrag. Bitte prüfen.");
@@ -1433,14 +1435,44 @@ async function paySheet(c) {
     if (tip && !voided) lines.push({ appointment_key: lines[0].appointment_key, practitioner_id: lines[0].practitioner_id, treatment: "Trinkgeld", kind: "trinkgeld", amount: sign() * tip / 100 });
     $sheet.querySelectorAll("button").forEach(b => b.disabled = true); $sheet.querySelector("#psave").textContent = "Wird gespeichert …";
     try {
-      await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
+      const saved = await payApi("pay_record", { payment: { date: D.date, source: c.prev ? undefined : c.manual ? (c.method === "bar" ? "kasse" : c.method) : "sumup", tx_id: c.tx?.tx_id, tx_type: c.tx?.tx_type, amount, replaces_id: c.prev?.id, reason: [why, c.reason].filter(Boolean).join(". ") || null, voided, lines } });
       if (c.tx) D.open = D.open.filter(t => t.tx_id !== c.tx.tx_id || t.tx_type !== c.tx.tx_type); // sofort weg, Rest folgt vom Server
       if (!voided) for (const l of lines) { const a = D.appointments.find(x => x.key === l.appointment_key); if (a) a.recorded = true; }
       closeSheet(); const next = renderPay();
       // Rest anders bezahlt: gleich die zweite Zahlung erfassen
       const a = !voided && bad && c.why === "Rest anders bezahlt" && D.appointments.find(x => x.key === lines[0].appointment_key);
+      if (receipt) { const later = a ? () => visitSheet(pay.data?.appointments.find(x => x.key === a.key) || a, null, true) : null; return receiptSheet(saved.id, later); }
       if (a) { await next; if (pay.data && state.tab === "zahlungen" && !$sheet.innerHTML) visitSheet(pay.data.appointments.find(x => x.key === a.key) || a, null, true); }
     } catch (e) { if (e.status !== 440) draw(e.message); }
+  };
+  draw();
+}
+// Zahlungsbeleg an die Adresse aus Clinicminds. then = was danach noch offen ist (z. B. der Rest der Zahlung)
+async function receiptSheet(id, then) {
+  const done = () => { closeSheet(); if (then) then(); }, closeBtn = t => `<button class="btn sec" id="cl" style="margin-top:8px">${t}</button>`;
+  sheet(`<h2>Beleg per E-Mail</h2><div class="spin">Lädt …</div>`);
+  let r; try { r = await payApi("pay_receipt_info", { payment_id: id }); }
+  catch (e) { if (e.status !== 440) { sheet(`<h2>Beleg per E-Mail</h2><div class="err">${esc(e.message)}</div>${closeBtn("Schließen")}`); document.getElementById("cl").onclick = done; } return; }
+  let again = !!r.sent, mail = r.people.length === 1 ? r.people[0].email || "" : "";
+  const draw = err => {
+    sheet(`<h2>Beleg per E-Mail</h2><p class="amt" style="margin:6px 0">${eur(r.amount)}</p>
+      ${r.sent ? `<div class="note">Schon verschickt am ${fmtDT(r.sent.sent_at)} Uhr an ${esc(r.sent.sent_to)} von ${esc(r.sent.sent_by_name)}.</div>` : ""}
+      ${r.people.length > 1 ? `<label class="f">Wer bekommt den Beleg?</label><div class="chips" style="margin:0">${r.people.map((x, i) => `<button data-rp="${i}" class="${x.email && x.email === mail ? "on" : ""}">${esc(x.name || "Ohne Namen")}</button>`).join("")}</div>` : r.people[0]?.name ? `<p style="margin:8px 0 0"><b>${esc(r.people[0].name)}</b></p>` : ""}
+      <label class="f" for="rm">E-Mail-Adresse</label><input type="email" id="rm" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(mail)}" placeholder="name@beispiel.de">
+      <p class="sub small" style="margin:6px 0 0">${r.people.some(x => x.email && x.email === mail) ? "Hinterlegt in Clinicminds. Bitte kurz mit der Person abgleichen." : r.people.length > 1 && !mail ? "Bitte oben antippen, wer den Beleg bekommt." : mail ? "Weicht von Clinicminds ab. Bitte dort auch ändern." : "In Clinicminds ist keine Adresse hinterlegt. Hier eintragen und dort bitte auch ergänzen."}</p>
+      ${err ? `<div class="err" style="margin-top:12px">${esc(err)}</div>` : ""}
+      <button class="btn" id="rs" style="margin-top:16px">${again ? "Noch einmal senden" : "Beleg senden"}</button>${closeBtn("Nicht senden")}`);
+    const rm = document.getElementById("rm"), rs = document.getElementById("rs");
+    rm.oninput = () => { mail = rm.value; };
+    on("[data-rp]", "click", e => { mail = r.people[Number(e.currentTarget.dataset.rp)].email || ""; draw(); }, $sheet);
+    document.getElementById("cl").onclick = done;
+    rs.onclick = async () => {
+      if (!/^\S+@\S+\.\S{2,}$/.test(mail.trim())) return draw("Bitte eine gültige E-Mail-Adresse eintragen.");
+      $sheet.querySelectorAll("button").forEach(b => { b.disabled = true; }); rs.textContent = "Wird gesendet …";
+      try { const s = await payApi("pay_receipt_send", { receipt: { payment_id: id, email: mail.trim(), again } });
+        sheet(`<div class="big">${ic("check")}</div><h2 class="center">Beleg verschickt</h2><p class="sub center">An ${esc(s.sent_to)}</p><button class="btn" id="cl">Fertig</button>`); document.getElementById("cl").onclick = done; }
+      catch (e) { if (e.status === 440) return; if (e.status === 409) again = true; draw(e.message); }
+    };
   };
   draw();
 }
