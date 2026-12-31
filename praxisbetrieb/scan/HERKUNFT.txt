@@ -1,2 +1,0 @@
-zxing-wasm 3.1.9 (npm, MIT, siehe LICENSE), darin zxing-cpp (Apache-2.0, https://github.com/zxing-cpp/zxing-cpp).
-Unveraendert uebernommen: dist/iife/reader/index.js und dist/reader/zxing_reader.wasm. Laeuft nur auf dem Geraet, es wird kein Bild uebertragen.
